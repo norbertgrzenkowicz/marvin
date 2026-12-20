@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#141415">
+  <title>Marvin</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/voice/style.css">
+  <link rel="stylesheet" href="/graph/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div id="shell">
+    <aside data-testid="inbox" aria-label="Chats">
+      <header class="rail-head">
+        <h1>Chats</h1>
+        <button id="create" class="round" data-testid="new-bot" aria-label="New bot" title="New bot" data-icon="plus"></button>
+      </header>
+      <label class="search"><span data-icon="search"></span><input id="search" type="search" aria-label="Search chats" placeholder="Bots or messages"><kbd>⌘ K</kbd></label>
+      <div id="inbox-connection" class="connection-status" role="status"></div>
+      <nav id="bots" aria-label="Bots"></nav>
+      <div id="bot-notice" role="status" hidden></div>
+      <footer class="rail-foot">
+        <button id="settings"><span data-icon="settings"></span>Connections</button>
+      </footer>
+    </aside>
+    <main>
+      <header class="chat-head">
+        <button class="round" id="back" aria-label="All chats" data-icon="back"></button>
+        <button id="profile" data-testid="profile" aria-label="Bot profile" aria-haspopup="dialog" aria-controls="sheet"></button>
+        <time id="history-time" hidden></time>
+        <div class="head-tools">
+          <button id="find" class="bare" aria-label="Find in chat" aria-controls="chat-search" aria-expanded="false" title="Find in chat"><span data-icon="search"></span><span>Find in chat</span></button>
+          <button id="more" class="bare" aria-label="Chat options" title="Chat options" data-icon="more" popovertarget="menu"></button>
+        </div>
+      </header>
+      <div id="connection-status" class="connection-status" role="status"></div>
+      <div id="message-menu" popover></div>
+      <div id="chat-search" hidden>
+        <button id="global-summary" class="global-summary" title="Edit search in this chat"></button>
+        <div class="search"><span data-icon="search"></span><input id="query" type="search" placeholder="Find in chat" aria-label="Find in chat"><button id="clear-query" class="bare" data-icon="clear" aria-label="Clear search in chat" title="Clear search in chat" hidden></button></div>
+        <span id="matches" role="status"></span>
+        <small class="search-order">Oldest first</small>
+        <button id="previous" class="bare" data-icon="up" aria-label="Previous match" title="Previous match (Shift + Enter)"></button>
+        <button id="next" class="bare" data-icon="down" aria-label="Next match" title="Next match (Enter)"></button>
+        <button id="latest" class="bare" data-icon="latest" aria-label="Latest match" title="Latest match" hidden></button>
+        <button id="close-search" class="bare" data-icon="close" aria-label="Close search" title="Close search (Esc)"></button>
+        <kbd>Enter: next · Shift+Enter: previous · Esc: close</kbd>
+      </div>
+      <div id="scroll"><div id="thread" role="log" aria-label="Messages"></div></div>
+      <div class="compose-area">
+        <div class="above-composer">
+          <div id="voice-recovery" data-testid="voice-recovery" role="status" hidden></div>
+          <div id="activity"></div>
+          <div id="report-player"></div>
+          <div id="dictation-status" class="hint" hidden>
+            <span role="status"></span>
+            <button type="button" class="pill" id="retry-dictation" hidden>Retry setup</button>
+          </div>
+        </div>
+        <form id="compose">
+          <div id="mode" hidden></div>
+          <div class="compose-row">
+            <button type="button" class="bare" id="actions" data-icon="plus" aria-label="Actions" title="Actions" popovertarget="shortcuts"></button>
+            <textarea id="draft" data-testid="composer" placeholder="Message Marvin" aria-label="Message" rows="1" maxlength="24000" required></textarea>
+            <button type="button" class="bare" id="mic" aria-label="Dictate" title="Dictate" data-icon="mic"></button>
+            <button type="button" class="primary" id="call" data-testid="voice" aria-label="Start voice call" title="Start voice call" data-icon="phone"></button>
+            <button class="primary" id="send" data-testid="send" aria-label="Send" data-icon="send" hidden></button>
+          </div>
+        </form>
+        <div id="shortcuts" popover></div>
+      </div>
+    </main>
+  </div>
+  <div id="menu" popover></div>
+  <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <div id="incoming" hidden></div>
+  <div id="notice" role="status" hidden></div>
+  <noscript>Enable JavaScript to use Marvin.</noscript>
+</body>
+</html>

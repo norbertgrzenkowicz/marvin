@@ -1,0 +1,42 @@
+.PHONY: build run check verify verify-devices verify-recovery verify-voice verify-ios verify-taste ios
+
+BUNDLE ?= app.marvin.local
+IOS_OUT ?= ios/DerivedData
+
+build:
+	go build -o bin/marvin .
+
+run: build
+	./bin/marvin
+
+check:
+	go vet ./...
+	go test -race -count=1 ./...
+	node --test --test-reporter=spec tests/*.test.mjs tests/*/*.test.mjs
+	npm --prefix e2e run typecheck
+	npm --prefix e2e run test:properties
+
+verify: build
+	node e2e/verify.mjs web
+
+verify-devices: build
+	node e2e/verify.mjs devices
+
+verify-recovery: build
+	node e2e/verify.mjs recovery
+
+verify-voice: build
+	node e2e/verify.mjs voice
+
+verify-taste: build
+	node e2e/verify.mjs taste
+
+ios:
+	mkdir -p bin
+	swiftc -swift-version 6 ios/Marvin/Protocol.swift ios/Tests/Contract.swift -o bin/marvin-contract
+	bin/marvin-contract
+	xcodegen generate --spec ios/project.yml --project ios
+	xcodebuild -quiet -project ios/Marvin.xcodeproj -scheme Marvin -destination 'generic/platform=iOS Simulator' -derivedDataPath $(IOS_OUT) PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE) build
+
+verify-ios: build
+	node e2e/verify.mjs ios

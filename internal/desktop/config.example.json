@@ -1,0 +1,46 @@
+{
+  "command": "/usr/local/bin/cuse",
+  "args": ["mcp"],
+  "tools": [
+    {
+      "name": "desktop_windows",
+      "upstream": "windows",
+      "description": "List visible macOS desktop windows and their bounds.",
+      "readOnly": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "timeoutMs": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "desktop_elements",
+      "upstream": "elements",
+      "description": "Read the accessibility elements (roles, names, rectangles) of one macOS application.",
+      "readOnly": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "app": {"type": "string", "minLength": 1},
+          "depth": {"type": "integer", "minimum": 1},
+          "limit": {"type": "integer", "minimum": 1},
+          "timeoutMs": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "desktop_os",
+      "upstream": "os",
+      "description": "Report the operating system of the desktop server.",
+      "readOnly": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+/research/
+/library/
+/.superpowers/
+/var/
+/marvin
+/bin/
+node_modules/
+.DS_Store
+.env
+*.sqlite*
+*.db*
+xcuserdata/
+DerivedData/
+*.xcuserstate

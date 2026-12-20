@@ -1,0 +1,25 @@
+{
+  "name": "marvin-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic end-to-end tests for Marvin (web desktop and iOS Simulator) using e2e.com",
+  "scripts": {
+    "test:e2e": "e2e run",
+    "test:e2e:web": "e2e run --target web-desktop",
+    "test:e2e:ios": "e2e run --target ios-iphone-17-pro",
+    "test:e2e:list": "e2e list",
+    "test:properties": "node --test properties/*.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@anomaly/tear": "^0.4.0",
+    "@e2e-dev/core": "0.26.1",
+    "@e2e-dev/mobile": "0.13.1",
+    "@e2e-dev/web": "0.17.2",
+    "@types/node": "26.6.12",
+    "e2e": "0.26.1",
+    "playwright-core": "1.65.1",
+    "typescript": "7.1.2"
+  }
+}

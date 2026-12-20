@@ -1,0 +1,25 @@
+{
+  "endpoints": [
+    {
+      "name": "notes",
+      "url": "https://notes.tailnet-example.ts.net/mcp",
+      "token": "op://Private/notes-mcp/credential",
+      "tools": [
+        {
+          "name": "search_notes",
+          "description": "Search the owner's notes for matching text.",
+          "upstream": "search_notes",
+          "readOnly": true,
+          "computer": false
+        },
+        {
+          "name": "open_note",
+          "description": "Open a desktop note by its identifier.",
+          "upstream": "open_note",
+          "readOnly": false,
+          "computer": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+node_modules/
+.e2e/
+.tear-failures/
+*.log
+.DS_Store
