@@ -38,8 +38,8 @@ export function localRecognition(transcribe) {
             const text = await transcribe(pcm16(samples.subarray(0,length),rate),this.lang,this.controller.signal);
             if (text) this.onresult?.({results:[{0:{transcript:text},isFinal:true}]});
             this.onend?.();
-          } catch {
-            if (!this.controller.signal.aborted) this.onerror?.({error:'transcription'});
+          } catch (error) {
+            if (!this.controller.signal.aborted) this.onerror?.({error:error.cause === 'uncertain-language' ? error.cause : 'transcription'});
           }
         };
         node.port.onmessage = ({data}) => {

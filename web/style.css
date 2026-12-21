@@ -724,3 +724,5 @@ body:has(#incoming:not([hidden]) .report-destination) #scroll {scroll-padding-to
   #shell *,#sheet,#sheet *,#menu,#menu *,#incoming,#incoming *,#notice,#delete-confirmation * {animation:none!important;transition:none!important}
   button:active {transform:none}
 }
+.mic-language {display:flex;align-items:center;justify-content:center;gap:10px;font-size:14px;padding:2px 10px}
+.mic-language select {width:auto;min-height:36px;padding:4px 8px;color:inherit;background:#28282b;border:1px solid var(--line);border-radius:10px}

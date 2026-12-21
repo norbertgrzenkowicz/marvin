@@ -48,6 +48,7 @@ const ICONS = {
 };
 
 const MIC_MESSAGES = {
+  'uncertain-language': 'Couldn’t identify Polish or English. Choose a microphone language in + or in the call and repeat.',
   transcription: 'Local transcription failed. Check the connection to Marvin and try again.',
   unsupported: 'Voice input is not available in this browser. Type your message instead.',
   'not-allowed': 'Microphone access is blocked. Allow the microphone in your browser settings, then unmute and try again, or type below.',
@@ -189,7 +190,7 @@ function scrubAvatar(clone) {
   return clone;
 }
 
-export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId, startMuted = false, report = false, reportHost, hasChatDraft, onEnd, speech, recognition, allowOtherVoices = false } = {}) {
+export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId, startMuted = false, report = false, reportHost, hasChatDraft, onEnd, speech, recognition, micPicker, allowOtherVoices = false } = {}) {
   if (activeCall) activeCall.end();
   const doc = globalThis.document;
   if (!doc || typeof doc.createElement !== 'function') throw new Error('startCall requires a document');
@@ -415,6 +416,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
       'data-report': report ? 'true' : null,
     },
     head,
+    !report && micPicker?.(),
     micOffEl,
     stage,
     meter,
@@ -548,6 +550,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     heldReplies = heldReplies.filter(item => !item.report);
     if (report) {
       report = false;
+      if (micPicker) dialog.insertBefore(micPicker(),stage);
       interruptLabel.textContent = 'Tap to interrupt';
       hangLabel.textContent = 'Hang up';
       hangIcon.replaceChildren(makeIcon(doc, ICONS.hangup));

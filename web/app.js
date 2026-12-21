@@ -901,12 +901,32 @@ function trackTranscript(article, host, mark) {
   };
 }
 
+const micLanguages = new Map([['auto','Auto'],['pl','Polski'],['en','English']]);
+let micLanguage = 'auto';
+try {
+  const saved = localStorage.getItem('marvin.micLanguage');
+  if (micLanguages.has(saved)) micLanguage = saved;
+} catch {}
+
+function micPicker() {
+  const select = el('select',{label:'Microphone language'},
+    ...Array.from(micLanguages,([value,name])=>el('option',{value},name)));
+  select.value = micLanguage;
+  select.onchange = () => {
+    micLanguage = select.value;
+    $('#mic').title = `Dictate · ${micLanguages.get(micLanguage)}`;
+    try { localStorage.setItem('marvin.micLanguage',micLanguage); } catch {}
+  };
+  return el('label',{class:'mic-language'},'Microphone',select);
+}
+
 function recognition() {
   if (!state?.whisper) return;
   return localRecognition(async (pcm,language,signal)=>{
     const headers={'Content-Type':'application/octet-stream'};
     if (token) headers.Authorization=`Bearer ${token}`;
-    const res=await fetch(`/api/transcribe?lang=${language==='pl-PL'?'pl':'en'}`,{method:'POST',headers,body:pcm,signal});
+    const res=await fetch(`/api/transcribe?lang=${micLanguage}`,{method:'POST',headers,body:pcm,signal});
+    if (res.status===422) throw new Error('Uncertain language',{cause:'uncertain-language'});
     if (!res.ok) throw Error('Transcription failed');
     return (await res.json()).text;
   });
@@ -924,7 +944,7 @@ function voice(message) {
   const dock=$('#report-player');
   const finish=trackTranscript(playing,dock,'reading');
   call = startCall({bot:bot(),avatar:avatar(bot(),105),initial:message && speechText(message),initialJobId:message?.jobId,
-    recognition:recognition(),report,reportHost:dock,hasChatDraft:()=>owner===current && !!trimCommand(draft.value),
+    recognition:recognition(),micPicker:state.whisper ? micPicker : null,report,reportHost:dock,hasChatDraft:()=>owner===current && !!trimCommand(draft.value),
     startMuted:!!message,send:(...args)=>sendVoice(owner,channel(),...args),onEnd:unsent=>{
     finish?.();
     call = null;
@@ -984,7 +1004,7 @@ function stopMic() {
   stopDictation = null;
   $('#mic').classList.remove('recording');
   $('#mic').setAttribute('aria-label','Dictate');
-  $('#mic').title = 'Dictate';
+  $('#mic').title = state?.whisper ? `Dictate · ${micLanguages.get(micLanguage)}` : 'Dictate';
   $('#dictation-status').hidden = true;
 }
 function find(value='') {
@@ -1042,7 +1062,7 @@ function startDictation(retry = false) {
     stopMic();
   },err=>{stopMic(); notify(err.message);},(status,canRetry)=>{
     const label = $('#dictation-status');
-    label.querySelector('span').textContent = status;
+    label.querySelector('span').textContent = state.whisper ? `${status} · ${micLanguages.get(micLanguage)}` : status;
     $('#retry-dictation').hidden = !canRetry;
     label.hidden = false;
   },retry,{meter:$('#dictation-meter'),preview,recognition:recognition()});
@@ -1154,6 +1174,7 @@ $('#more').onclick = e => openMenu($('#menu'),e.currentTarget,[
   action('Workflows','flows',graph)
 ]);
 $('#actions').onclick = e => openMenu($('#shortcuts'),e.currentTarget,[
+  state.whisper && micPicker(),
   action(computer?'Leave computer mode':'Computer mode','screen',()=>setComputer(!computer)),
   action('New reminder','clock',newRoutine),
   action('Save a rule','memory',()=>editItem(services,bot(),'memory')),

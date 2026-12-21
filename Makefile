@@ -7,7 +7,7 @@ build:
 	go build -o bin/marvin .
 
 run: build
-	MARVIN_WHISPER_MODEL="$${MARVIN_WHISPER_MODEL-var/whisper/ggml-base.bin}" ./bin/marvin
+	MARVIN_WHISPER_MODEL="$${MARVIN_WHISPER_MODEL-$(or $(wildcard var/whisper/ggml-large-v3.bin),var/whisper/ggml-base.bin)}" ./bin/marvin
 
 check:
 	go vet ./...

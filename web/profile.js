@@ -149,7 +149,7 @@ export function editBot(api, existing, onBack) {
   const voiceSummary=el('small');
   const connectionSummary=el('small');
   const advanced = el('details',{},el('summary',{test:'voice-settings'},'Voice',voiceSummary),el('div',{class:'fields voice-fields'},
-    el('div',{class:'voice-pickers'},label('Listening language',language),label('Polish voice · Fixed',voice)),route,
+    el('div',{class:'voice-pickers'},label(api.state.whisper?'Bot language':'Listening language',language),label('Polish voice · Fixed',voice)),route,
     hint('Jacek always speaks Polish. Preview speed before saving.'),
     el('div',{class:'voice-speed'},el('div',{class:'switch'},'Speed',rate,value),el('div',{class:'voice-test'},test)),status));
   const providerHint=hint('');
@@ -157,7 +157,7 @@ export function editBot(api, existing, onBack) {
     el('div',{class:'fields'},label('Provider',provider),providerHint));
   const summarize=()=>{
     value.textContent=`${Number(rate.value).toFixed(1)}×`;
-    voiceSummary.textContent=`${language.value==='pl-PL'?'Polish':'English'} input · Polish voice: Jacek · ${value.textContent}`;
+    voiceSummary.textContent=`${language.value==='pl-PL'?'Polish':'English'} ${api.state.whisper?'bot':'input'} · Polish voice: Jacek · ${value.textContent}`;
     const selected=api.state.providers.find(p=>p.id===provider.value);
     connectionSummary.textContent=selected ? `${selected.name} · ${selected.available?'Ready':'Offline'}` : b.provider;
     providerHint.textContent=provider.value==='local'?'Local commands work offline. For open-ended questions, choose another provider.':'';
