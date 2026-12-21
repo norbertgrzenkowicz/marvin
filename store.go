@@ -126,6 +126,7 @@ type providerInfo struct {
 }
 
 type state struct {
+	Whisper   bool           `json:"whisper,omitempty"`
 	Bots      []bot          `json:"bots"`
 	Messages  []message      `json:"messages"`
 	Jobs      []job          `json:"jobs"`

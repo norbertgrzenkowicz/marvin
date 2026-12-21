@@ -73,6 +73,7 @@ func problem(w http.ResponseWriter, e error) {
 }
 
 func (a *app) handler(assets fs.FS) http.Handler {
+	transcribe := localTranscriber()
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(assets))
 	mux.HandleFunc("GET /api/events", a.events)
@@ -82,6 +83,7 @@ func (a *app) handler(assets fs.FS) http.Handler {
 			problem(w, err)
 			return
 		}
+		s.Whisper = transcribe != nil
 		replyJSON(w, 200, s)
 	})
 	mux.HandleFunc("GET /api/history", func(w http.ResponseWriter, r *http.Request) {
@@ -94,6 +96,9 @@ func (a *app) handler(assets fs.FS) http.Handler {
 		replyJSON(w, 200, msgs)
 	})
 	mux.HandleFunc("POST /api/speech", a.speech)
+	if transcribe != nil {
+		mux.HandleFunc("POST /api/transcribe", transcribe)
+	}
 	mux.HandleFunc("POST /api/speech/preview", a.speechPreview)
 	mux.HandleFunc("POST /api/investigate", a.investigate)
 	mux.HandleFunc("POST /api/{action}", a.mutate)

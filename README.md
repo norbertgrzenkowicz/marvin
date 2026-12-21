@@ -71,7 +71,9 @@ On iOS, tap **Review** above the message field. If several requests need review,
 
 **Jacek · IVONA** is the only speaking voice. In the bot editor, open **Voice**, adjust speed and tap **Test voice**. Tap **Stop** to interrupt. Changing a speech setting or leaving the editor also stops playback. Only **Save** applies edits. The test uses a fixed sentence without opening the microphone or sending a chat message.
 
-Firefox saves [speech recognition models](https://support.mozilla.org/en-US/kb/speech-recognition-firefox) in your browser profile, outside the build. English and Polish use different models. Let each first download finish. Calls and dictation share setup; `make run` reuses installed models in the same profile. If you reload during a download, Marvin waits for it. Use **Retry setup** only if it stopped. These models listen to you; they do not choose the bot's speaking voice.
+For local web transcription, install `whisper-cli` from whisper.cpp and put the multilingual `ggml-base.bin` in `var/whisper/` before `make run`. Set `MARVIN_WHISPER_MODEL` to override the path or set it to an empty string to use browser recognition. With Whisper enabled, the browser sends up to 60 seconds of audio per turn to the Marvin server. Pause for just over a second to finish speaking. Dictation also accepts a second mic click. Review the draft and press Send. Calls submit automatically.
+
+Without Whisper, Firefox saves [speech recognition models](https://support.mozilla.org/en-US/kb/speech-recognition-firefox) in your browser profile, outside the build. English and Polish use different models. Let each first download finish. Calls and dictation share setup; `make run` reuses installed models in the same profile. If you reload during a download, Marvin waits for it. Use **Retry setup** only if it stopped. These models listen to you; they do not choose the bot's speaking voice.
 
 iOS prefers on-device recognition when available. On the web you can also type during a call. Host speech supports up to 4,000 characters. Retrying playback reads the same answer without repeating the task.
 

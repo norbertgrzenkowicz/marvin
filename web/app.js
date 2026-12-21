@@ -1,5 +1,6 @@
 import { $, el, avatar, action, icon, iconButton, notify, copyText } from './ui.js';
 import { startCall, dictate } from './voice/index.js';
+import { localRecognition } from './voice/local.js';
 import { openGraph, forgetGraph } from './graph/index.js';
 import { profile, editBot, settings, editItem, confirmDeleteBot, roleTitle } from './profile.js';
 import { refreshQueue, submitMessage, deliverReply, clearPending, forgetBotSubmissions, speechText, trimCommand } from './sync.js';
@@ -900,6 +901,17 @@ function trackTranscript(article, host, mark) {
   };
 }
 
+function recognition() {
+  if (!state?.whisper) return;
+  return localRecognition(async (pcm,language,signal)=>{
+    const headers={'Content-Type':'application/octet-stream'};
+    if (token) headers.Authorization=`Bearer ${token}`;
+    const res=await fetch(`/api/transcribe?lang=${language==='pl-PL'?'pl':'en'}`,{method:'POST',headers,body:pcm,signal});
+    if (!res.ok) throw Error('Transcription failed');
+    return (await res.json()).text;
+  });
+}
+
 function voice(message) {
   if (call?.docked) call.end();
   if (call) return;
@@ -912,7 +924,7 @@ function voice(message) {
   const dock=$('#report-player');
   const finish=trackTranscript(playing,dock,'reading');
   call = startCall({bot:bot(),avatar:avatar(bot(),105),initial:message && speechText(message),initialJobId:message?.jobId,
-    report,reportHost:dock,hasChatDraft:()=>owner===current && !!trimCommand(draft.value),
+    recognition:recognition(),report,reportHost:dock,hasChatDraft:()=>owner===current && !!trimCommand(draft.value),
     startMuted:!!message,send:(...args)=>sendVoice(owner,channel(),...args),onEnd:unsent=>{
     finish?.();
     call = null;
@@ -1033,10 +1045,13 @@ function startDictation(retry = false) {
     label.querySelector('span').textContent = status;
     $('#retry-dictation').hidden = !canRetry;
     label.hidden = false;
-  },retry,{meter:$('#dictation-meter'),preview});
+  },retry,{meter:$('#dictation-meter'),preview,recognition:recognition()});
   if (!$('#mic').classList.contains('recording')) stopMic();
 }
-$('#mic').onclick = () => stopDictation ? stopMic() : startDictation();
+$('#mic').onclick = () => {
+  if (!stopDictation) startDictation();
+  else if (!stopDictation.finish?.()) stopMic();
+};
 $('#retry-dictation').onclick = () => {
   stopMic();
   startDictation(true);

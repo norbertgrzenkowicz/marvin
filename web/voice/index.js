@@ -48,6 +48,7 @@ const ICONS = {
 };
 
 const MIC_MESSAGES = {
+  transcription: 'Local transcription failed. Check the connection to Marvin and try again.',
   unsupported: 'Voice input is not available in this browser. Type your message instead.',
   'not-allowed': 'Microphone access is blocked. Allow the microphone in your browser settings, then unmute and try again, or type below.',
   'service-not-allowed': 'Microphone access is blocked. Allow the microphone in your browser settings, then unmute and try again, or type below.',
@@ -188,7 +189,7 @@ function scrubAvatar(clone) {
   return clone;
 }
 
-export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId, startMuted = false, report = false, reportHost, hasChatDraft, onEnd, speech, allowOtherVoices = false } = {}) {
+export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId, startMuted = false, report = false, reportHost, hasChatDraft, onEnd, speech, recognition, allowOtherVoices = false } = {}) {
   if (activeCall) activeCall.end();
   const doc = globalThis.document;
   if (!doc || typeof doc.createElement !== 'function') throw new Error('startCall requires a document');
@@ -211,7 +212,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
   let docked = Boolean(report && startMuted && reportHost);
   let phase = 'idle';
   let typingMode = false;
-  let recSupported = typeof getRecognitionCtor() === 'function';
+  let recSupported = typeof (recognition || getRecognitionCtor()) === 'function';
   let micBlocked = false;
   let activeRec = null;
   let stopMeter;
@@ -886,7 +887,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
       setPhase('listening');
       return;
     }
-    const Ctor = getRecognitionCtor();
+    const Ctor = recognition || getRecognitionCtor();
     if (!Ctor) {
       recSupported = false;
       setPhase('idle');
@@ -909,11 +910,17 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     let sawStart = false;
     let sawResult = false;
 
+    rec.onstatus = label => {
+      if (activeRec !== rec) return;
+      stopMeter?.();
+      micStatus = label;
+      render();
+    };
     rec.onstart = () => {
       if (activeRec !== rec || ended) return;
       sawStart = true;
       stopMeter?.();
-      stopMeter = startMeter(meter);
+      stopMeter = startMeter(meter,undefined,recognition && rec);
       rapidEnds = 0;
       micStatus = '';
       render();
@@ -1613,13 +1620,13 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
   return api;
 }
 
-export function dictate(language, onText, onError, onStatus = () => {}, retry = false, {meter,preview} = {}) {
+export function dictate(language, onText, onError, onStatus = () => {}, retry = false, {meter,preview,recognition} = {}) {
   if (activeDictateStop) activeDictateStop();
   const lang = typeof language === 'string' && language.trim() ? language.trim() : DEFAULT_LANGUAGE;
   const report = (error) => {
     if (typeof onError === 'function') onError(error);
   };
-  const Ctor = getRecognitionCtor();
+  const Ctor = recognition || getRecognitionCtor();
   if (!Ctor) {
     let cancelled = false;
     queueMicrotask(() => {
@@ -1672,9 +1679,14 @@ export function dictate(language, onText, onError, onStatus = () => {}, retry = 
     report(micError(code));
   };
 
+  rec.onstatus = label => {
+    if (finished || stopped) return;
+    stopMeter?.();
+    onStatus(label);
+  };
   rec.onstart = () => {
     if (finished || stopped) return;
-    stopMeter = startMeter(meter);
+    stopMeter = startMeter(meter,undefined,recognition && rec);
     onStatus('Listening');
   };
   rec.onresult = (event) => {
@@ -1735,6 +1747,11 @@ export function dictate(language, onText, onError, onStatus = () => {}, retry = 
   }
 
   activeDictateStop = stop;
+  if (recognition) stop.finish = () => {
+    if (!rec.finish) return false;
+    rec.finish();
+    return true;
+  };
   try {
     startRecognition(rec, () => !stopped && !finished, onStatus, fail, retry);
   } catch {

@@ -5,24 +5,26 @@ export function level(samples) {
   return Math.max(0, Math.min(1, (db + 52) / 40));
 }
 
-export function startMeter(canvas, browser = globalThis.navigator) {
+export function startMeter(canvas, browser = globalThis.navigator, shared) {
   let closed = false, stream, context, timer;
   const release = input => input?.getTracks().forEach(track => track.stop());
   function stop() {
     if (closed) return;
     closed = true;
     clearInterval(timer);
-    release(stream);
-    context?.close().catch(() => {});
+    if (!shared) {
+      release(stream);
+      context?.close().catch(() => {});
+    }
     if (canvas) canvas.hidden = true;
   }
   async function listen() {
     if (!canvas || !browser?.mediaDevices?.getUserMedia) return;
-    const input = await browser.mediaDevices.getUserMedia({ audio: true });
+    const input = shared?.stream ?? await browser.mediaDevices.getUserMedia({ audio: true });
     if (closed) return release(input);
     stream = input;
     stream.getAudioTracks()[0].addEventListener('ended', stop, {once:true});
-    context = new (globalThis.AudioContext || globalThis.webkitAudioContext)();
+    context = shared?.context ?? new (globalThis.AudioContext || globalThis.webkitAudioContext)();
     const analyser = context.createAnalyser();
     analyser.fftSize = 2048;
     context.createMediaStreamSource(stream).connect(analyser);
