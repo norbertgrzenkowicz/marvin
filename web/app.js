@@ -971,6 +971,8 @@ function stopMic() {
   stopDictation?.();
   stopDictation = null;
   $('#mic').classList.remove('recording');
+  $('#mic').setAttribute('aria-label','Dictate');
+  $('#mic').title = 'Dictate';
   $('#dictation-status').hidden = true;
 }
 function find(value='') {
@@ -1017,16 +1019,21 @@ function startDictation(retry = false) {
   if (call?.docked) call.end();
   const prefix = trimCommand(draft.value);
   $('#mic').classList.add('recording');
-  stopDictation = dictate(bot().language,text=>{
+  $('#mic').setAttribute('aria-label','Stop dictation');
+  $('#mic').title = 'Stop dictation';
+  const preview = text=>{
     draft.value = [prefix,text].filter(Boolean).join(' ');
     updateDraft();
+  };
+  stopDictation = dictate(bot().language,text=>{
+    preview(text);
     stopMic();
   },err=>{stopMic(); notify(err.message);},(status,canRetry)=>{
     const label = $('#dictation-status');
     label.querySelector('span').textContent = status;
     $('#retry-dictation').hidden = !canRetry;
-    label.hidden = status === 'Listening';
-  },retry);
+    label.hidden = false;
+  },retry,{meter:$('#dictation-meter'),preview});
   if (!$('#mic').classList.contains('recording')) stopMic();
 }
 $('#mic').onclick = () => stopDictation ? stopMic() : startDictation();

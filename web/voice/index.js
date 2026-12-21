@@ -17,6 +17,7 @@
 //   plain-language .message. The returned function stops listening immediately.
 
 import { cancelSetup, startRecognition } from './recognition.js';
+import { startMeter } from './meter.js';
 import { createVoicePlayer } from './player.js';
 import { ambiguous, trimCommand } from '../sync.js';
 
@@ -213,6 +214,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
   let recSupported = typeof getRecognitionCtor() === 'function';
   let micBlocked = false;
   let activeRec = null;
+  let stopMeter;
   let micStatus = '';
   let restartTimer = null;
   let focusTimer = null;
@@ -265,6 +267,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     { class: 'vc-source', 'data-testid': 'voice-source', role: 'status', hidden: true },
   );
   const bars = el(doc, 'span', { class: 'vc-bars', 'aria-hidden': 'true' }, el(doc, 'i'), el(doc, 'i'), el(doc, 'i'), el(doc, 'i'));
+  const meter = el(doc,'canvas',{class:'vc-meter',hidden:true,'aria-hidden':'true'});
   const head = el(
     doc,
     'header',
@@ -413,6 +416,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     head,
     micOffEl,
     stage,
+    meter,
     progressEl,
     panel,
     interruptBtn,
@@ -826,6 +830,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
   }
 
   function stopRecognition() {
+    stopMeter?.();
     clearRestartTimer();
     micStatus = '';
     retrySetup.hidden = true;
@@ -907,6 +912,8 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     rec.onstart = () => {
       if (activeRec !== rec || ended) return;
       sawStart = true;
+      stopMeter?.();
+      stopMeter = startMeter(meter);
       rapidEnds = 0;
       micStatus = '';
       render();
@@ -945,6 +952,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     };
     rec.onend = () => {
       if (activeRec !== rec) return;
+      stopMeter?.();
       activeRec = null;
       micStatus = '';
       if (ended || isHidden() || phase !== 'listening' || muted) return;
@@ -1447,9 +1455,11 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     },
     { signal },
   );
+  let resumeMic = false;
   function handleVisibility() {
     if (ended) return;
     if (isHidden()) {
+      resumeMic = phase === 'listening';
       clearFocusTimer();
       if (playback) {
         holdCurrentPlayback();
@@ -1473,7 +1483,8 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
       if (phase === 'listening') setPhase('idle');
       return;
     }
-    drain(false);
+    drain(resumeMic);
+    resumeMic = false;
   }
   if (typeof doc.addEventListener === 'function') {
     doc.addEventListener('visibilitychange', handleVisibility, { signal });
@@ -1602,7 +1613,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
   return api;
 }
 
-export function dictate(language, onText, onError, onStatus = () => {}, retry = false) {
+export function dictate(language, onText, onError, onStatus = () => {}, retry = false, {meter,preview} = {}) {
   if (activeDictateStop) activeDictateStop();
   const lang = typeof language === 'string' && language.trim() ? language.trim() : DEFAULT_LANGUAGE;
   const report = (error) => {
@@ -1635,6 +1646,7 @@ export function dictate(language, onText, onError, onStatus = () => {}, retry = 
   let stopped = false;
   let finished = false;
   let delivered = false;
+  let stopMeter;
   let lastText = '';
   rec.lang = lang;
   rec.continuous = true;
@@ -1642,6 +1654,7 @@ export function dictate(language, onText, onError, onStatus = () => {}, retry = 
   rec.maxAlternatives = 1;
 
   const detach = () => {
+    stopMeter?.();
     cancelSetup(rec);
     rec.onstart = null;
     rec.onresult = null;
@@ -1659,23 +1672,36 @@ export function dictate(language, onText, onError, onStatus = () => {}, retry = 
     report(micError(code));
   };
 
-  rec.onstart = () => onStatus('Listening');
+  rec.onstart = () => {
+    if (finished || stopped) return;
+    stopMeter = startMeter(meter);
+    onStatus('Listening');
+  };
   rec.onresult = (event) => {
     if (stopped || finished) return;
     const results = event?.results;
     if (!results) return;
     let text = '';
     let gotFinal = false;
+    let interim = '';
     for (let i = 0; i < results.length; i++) {
       const result = results[i];
-      if (!result || !result.isFinal) continue;
+      if (!result) continue;
       const alt = result[0] ?? result;
       if (alt && typeof alt.transcript === 'string') {
+        if (!result.isFinal) {
+          interim += alt.transcript;
+          continue;
+        }
         text += alt.transcript;
         gotFinal = true;
       }
     }
     const clean = trimCommand(text);
+    if (interim) {
+      preview?.(trimCommand(text + interim));
+      if (preview) return;
+    }
     if (gotFinal && clean && clean !== lastText) {
       lastText = clean;
       delivered = true;

@@ -303,6 +303,7 @@ dialog.vc[data-muted="true"] .vc-dot {
   animation: none;
 }
 
+.vc-meter {display:block;width:min(168px,80%);height:24px;margin:0 auto;color:var(--vc-accent)}
 .vc-bars {
   display: none;
   align-items: center;
