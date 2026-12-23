@@ -2,16 +2,29 @@
 
 BUNDLE ?= app.marvin.local
 IOS_OUT ?= ios/DerivedData
+CGO_ENABLED ?= $(shell go env CGO_ENABLED)
+WHISPER_PREFIX ?= $(shell brew --prefix 2>/dev/null)
+
+ifneq ($(and $(filter 1,$(CGO_ENABLED)),$(WHISPER_PREFIX)),)
+WHISPER_LINKS := $(shell echo 'int main(void) { ggml_backend_load_all(); return (int)whisper_full_get_segment_no_speech_prob_from_state(0,0); }' | \
+	$(CC) -I$(WHISPER_PREFIX)/include -L$(WHISPER_PREFIX)/lib -include ggml-backend.h -include whisper.h \
+	-x c - -lwhisper -lggml -o /dev/null 2>/dev/null && echo yes)
+ifeq ($(WHISPER_LINKS),yes)
+export CGO_CPPFLAGS += -I$(WHISPER_PREFIX)/include
+export CGO_LDFLAGS += -L$(WHISPER_PREFIX)/lib
+GO_TAGS := -tags whisper
+endif
+endif
 
 build:
-	go build -o bin/marvin .
+	go build $(GO_TAGS) -o bin/marvin .
 
 run: build
 	MARVIN_WHISPER_MODEL="$${MARVIN_WHISPER_MODEL-$(or $(wildcard var/whisper/ggml-large-v3.bin),var/whisper/ggml-base.bin)}" ./bin/marvin
 
 check:
-	go vet ./...
-	go test -race -count=1 ./...
+	go vet $(GO_TAGS) ./...
+	go test $(GO_TAGS) -race -count=1 ./...
 	node --test --test-reporter=spec tests/*.test.mjs tests/*/*.test.mjs
 	npm --prefix e2e run typecheck
 	npm --prefix e2e run test:properties

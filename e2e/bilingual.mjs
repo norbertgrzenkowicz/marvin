@@ -25,15 +25,19 @@ try {
   await page.goto(url);
   await page.getByTestId('bot-marvin').waitFor();
   const pizza = /chciałbym zam[oó]wić pizz[eę]/iu;
-  for (const [file,expected] of [[polish,pizza],[english,/country/i],[polish,pizza]]) {
+  async function transcribe(file,expected,languageChoice='auto') {
     const body = execFileSync('ffmpeg',['-loglevel','error','-i',file,'-ac','1','-ar','16000','-f','s16le','-']);
-    const response = await fetch(url+'/api/transcribe?lang=auto',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body});
+    const response = await fetch(url+'/api/transcribe?lang='+languageChoice,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body});
     assert.equal(response.status,200);
     const {text,language} = await response.json();
     assert.equal(language,file===polish?'pl':'en');
     console.log(text);
     assert.match(text,expected);
   }
+  for (const [file,expected] of [[polish,pizza],[english,/country/i],[polish,pizza]]) {
+    await transcribe(file,expected);
+  }
+  await Promise.all([transcribe(polish,pizza,'pl'),transcribe(english,/country/i,'en')]);
   await page.click('#mic');
   await page.waitForFunction(()=>document.querySelector('#draft').value.length>0);
   const draft = page.getByTestId('composer');

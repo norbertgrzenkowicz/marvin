@@ -28,7 +28,7 @@ func start(t *testing.T, path string) fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { a.Close() })
-	return fixture{a, a.handler(fstest.MapFS{}), t}
+	return fixture{a, a.handler(fstest.MapFS{}, nil), t}
 }
 
 func (f fixture) post(path, body string, want int) string {
