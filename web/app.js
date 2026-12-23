@@ -1005,7 +1005,8 @@ function incoming() {
   n.hidden = false;
   const transcript=speechText(msg);
   const title=transcript.split('\n',1)[0].trim();
-  n.replaceChildren(avatar(owner,45),el('span',{},el('small',{},el('span',{},'Incoming report'),` · ${reportLength(transcript,owner.speed)}`,el('span',{class:'listen-state'},'Mic off')),el('strong',{},owner.name),
+  const estimate=el('span',{test:'report-estimate'},reportLength(transcript,owner.speed));
+  n.replaceChildren(avatar(owner,45),el('span',{},el('small',{},el('span',{},'Incoming report'),' · ',estimate,el('span',{class:'listen-state'},'Mic off')),el('strong',{},owner.name),
     el('span',{class:'report-title'},title),el('span',{class:'preview'},transcript.replace(/\n+/,' · ').replace(/\s+/g,' ')),
     away && el('small',{class:'report-destination'},`Opens ${owner.name}’s chat`)),
     action('Dismiss','close',()=>{
