@@ -22,6 +22,10 @@ The retry journeys send a write in Computer mode, lose its receipt, then leave C
 
 Keep the directory printed after `Evidence:`. It contains `doctor.json`, `recovery.json`, browser device proof where applicable, and `e2e/junit.xml`, `e2e/report.json` and `e2e/results/` for full runs. See the [feature map](../.agents/skills/verify-marvin/features/README.md).
 
+## Continuous web voice
+
+After `make build`, run `node e2e/conversation.mjs var/whisper/ggml-large-v3.bin /opt/homebrew/share/whisper-cpp/jfk.wav firefox` (omit `firefox` for Chromium). This requires FFmpeg, the installed Playwright browser, IVONA Jacek and a multilingual Whisper model. The test feeds recorded audio, including attenuated playback, into a browser media stream. It checks ordered dictation, edits during recognition, Send with a pending phrase, automatic interruption, microphone release and stored job text. The microphone and room acoustics still need a live check.
+
 ## Targets
 
 | Target | Platform | App | Service |
@@ -93,4 +97,4 @@ Use three different checks:
 2. **Language:** use a second model to flag missing facts, filler or awkward speech against a rubric calibrated with human examples. Require it to quote evidence or mark a case uncertain. Never let a style score overrule a failed outcome.
 3. **Taste:** each week, blind-compare 10 randomized pairs of short screen and audio recordings. Ask which version saved attention, anticipated a useful step and knew when to stay quiet. Aim for 9 of 10 ties or wins. Review disagreements and turn reproducible misses into regression tests. On hardware, measure end-of-user-speech to first audible answer and interrupt to silence. Initial p95 targets for simple turns: 1.5 s and 300 ms respectively.
 
-These are proposed evaluation targets, not measured release results. For targeted model comparisons, draw cases from [LongMemEval](https://arxiv.org/abs/2410.10813) (updates and abstention), [MemUse](https://github.com/ryuichi-sumida/memuse) (applying memory), [PM-Bench](https://arxiv.org/abs/2607.12385) (future actions), [τ-Voice](https://arxiv.org/abs/2603.13686) (spoken tasks) and [Full-Duplex-Bench](https://arxiv.org/abs/2503.04721) (turn-taking). The last two include full-duplex scenarios beyond Marvin's turn-taking calls. See [agent evaluation methods](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) for trial design and grader calibration.
+These are proposed evaluation targets, not measured release results. For targeted model comparisons, draw cases from [LongMemEval](https://arxiv.org/abs/2410.10813) (updates and abstention), [MemUse](https://github.com/ryuichi-sumida/memuse) (applying memory), [PM-Bench](https://arxiv.org/abs/2607.12385) (future actions), [τ-Voice](https://arxiv.org/abs/2603.13686) (spoken tasks) and [Full-Duplex-Bench](https://arxiv.org/abs/2503.04721) (turn-taking). See [agent evaluation methods](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) for trial design and grader calibration.

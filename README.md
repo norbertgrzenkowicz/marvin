@@ -61,7 +61,7 @@ Tap **Investigate build 83** on the report to run with that build and its eviden
 
 Tap the microphone in the composer to dictate a draft or add words to an existing one. Review the text and tap **Send**. On iOS, **Done** keeps a partial transcription. **×** discards only the new dictation.
 
-Tap the phone in the iOS chat header or beside an empty web composer for a live conversation. Speech recognition and playback take turns. Interrupt stops playback; hanging up leaves submitted work running. Use **Stop** on the task to cancel it.
+Tap the phone in the iOS chat header or beside an empty web composer for a live conversation. With local Whisper on the web, you can speak while Marvin thinks or talks. Speaking interrupts playback. Your next words go into the conversation, and answers you interrupted remain in chat. You can also tap to interrupt. Muting, hanging up, typing in the call or hiding the page stops microphone capture. Hanging up leaves submitted work running. Use **Stop** on the task to cancel it.
 
 Incoming reports appear while the app is active and remain in chat. Choose **Play report** to open the sender’s chat. You can also play a report later from chat. You can type while listening, pause, drag the slider to seek, change speed and replay with the microphone off. **Stop** keeps the player open for replay. **Talk** starts a live conversation. Each chat keeps its own draft. Playback speed does not change the bot’s saved voice settings. Reports use in-app audio, with no carrier call, WhatsApp or background push.
 
@@ -71,9 +71,11 @@ On iOS, tap **Review** above the message field. If several requests need review,
 
 **Jacek · IVONA** is the only speaking voice. In the bot editor, open **Voice**, adjust speed and tap **Test voice**. Tap **Stop** to interrupt. Changing a speech setting or leaving the editor also stops playback. Only **Save** applies edits. The test uses a fixed sentence without opening the microphone or sending a chat message.
 
-For local web transcription, install `whisper-cli` from whisper.cpp and put multilingual `ggml-large-v3.bin` in `var/whisper/` before `make run`. The smaller `ggml-base.bin` is the fallback. Set `MARVIN_WHISPER_MODEL` to override the path or set it to an empty string to use browser recognition.
+For local web transcription, install whisper.cpp (`brew install whisper-cpp` on macOS) and put multilingual `ggml-large-v3.bin` in `var/whisper/` before `make run`. The smaller `ggml-base.bin` is the fallback. The Makefile builds with the Homebrew Whisper library when available so the service can keep the model loaded. Other builds use `whisper-cli` per phrase. Set `MARVIN_WHISPER_MODEL` to override the path or set it to an empty string to use browser recognition.
 
-**+ → Microphone** and the call picker share one browser setting. Auto detects Polish or English separately for each turn. Pick Polski or English for short or ambiguous phrases. Pause for just over a second when switching languages. A single mixed-language sentence may be transcribed in one language. The browser sends up to 60 seconds of audio per turn to the Marvin server. Click the mic again to finish dictation, review the draft and press Send. Calls submit automatically.
+**+ → Microphone** and the call picker share one browser setting. Auto detects Polish or English for each phrase. Pick Polski or English for short or ambiguous phrases. Leave a short pause when switching languages. A single mixed-language sentence may be transcribed in one language. The browser sends up to 60 seconds of audio per segment to the Marvin server.
+
+Dictation keeps appending to the same draft across pauses. Tap the square to finish and review, or **Send** to include the last phrase and send once. Calls submit automatically. If Marvin isn't sure which language you spoke, you can repeat yourself without restarting the microphone.
 
 Without Whisper, Firefox saves [speech recognition models](https://support.mozilla.org/en-US/kb/speech-recognition-firefox) in your browser profile, outside the build. English and Polish use different models. Let each first download finish. Calls and dictation share setup; `make run` reuses installed models in the same profile. If you reload during a download, Marvin waits for it. Use **Retry setup** only if it stopped. These models listen to you; they do not choose the bot's speaking voice.
 
