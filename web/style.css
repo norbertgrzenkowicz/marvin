@@ -277,8 +277,6 @@ body:has(#sheet[open][data-owner]) #profile>svg {color:var(--text);transform:rot
 .answer-state span .pulse {display:inline-block;vertical-align:-2px;margin-right:7px}
 .answer-state.warning button {background:#efeff1;color:#171719;padding:0 17px;font-weight:500}
 .offline .answer-state.warning button,.offline ~ #retry-computer .solid {background:transparent;color:var(--text);box-shadow:inset 0 0 0 1px #ffffff42}
-.answer-state .retry-note {display:none}
-.offline .answer-state .retry-note {display:block;color:#ffdb87;font-size:13px;flex:1 1 124px}
 .answer-state [data-testid=view-finding] {background:transparent;box-shadow:inset 0 0 0 1px #ffffff38}
 .answer-state.conflict {margin-bottom:13px;border-top:0;border-bottom:1px solid var(--line);padding:0 0 13px;white-space:normal}
 .answer-state.conflict.warning span {max-width:none;color:#ffdb87;font-weight:500}

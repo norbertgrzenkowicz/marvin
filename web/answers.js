@@ -141,8 +141,6 @@ export function createAnswer(report, message, {language,request,refresh,post,com
     status.hidden = !line;
     status.replaceChildren(label);
     if (button) status.append(button);
-    if (next==='unconfirmed') status.append(el('small',{class:'retry-note'},
-      pl?'Ponów po odzyskaniu połączenia.':'Retry when connected.'));
     if (focused) (button || (line ? status : content.querySelector('summary'))).focus({preventScroll:true});
     if (focused || next==='unconfirmed' || next==='stale') revealAction();
   }

@@ -971,6 +971,11 @@ function voice(message) {
 }
 
 let offer;
+function reportLength(text,speed) {
+  const seconds=Math.max(1,Math.round(Array.from(text).length/(15*(speed || 1))));
+  return seconds<60 ? `≈${seconds} sec` : `≈${Math.round(seconds/60)} min`;
+}
+
 function incoming() {
   const n = $('#incoming');
   while (reports.length && !state.bots.some(b=>b.id===reports[0].msg.botId)) reports.shift();
@@ -986,7 +991,7 @@ function incoming() {
   n.hidden = false;
   const transcript=speechText(msg);
   const title=transcript.split('\n',1)[0].trim();
-  n.replaceChildren(avatar(owner,45),el('span',{},el('small',{},el('span',{},'Incoming report'),el('span',{class:'listen-state'},'Mic off')),el('strong',{},owner.name),
+  n.replaceChildren(avatar(owner,45),el('span',{},el('small',{},el('span',{},'Incoming report'),` · ${reportLength(transcript,owner.speed)}`,el('span',{class:'listen-state'},'Mic off')),el('strong',{},owner.name),
     el('span',{class:'report-title'},title),el('span',{class:'preview'},transcript.replace(/\n+/,' · ').replace(/\s+/g,' ')),
     away && el('small',{class:'report-destination'},`Opens ${owner.name}’s chat`)),
     action('Dismiss','close',()=>{
