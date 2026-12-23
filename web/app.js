@@ -463,6 +463,8 @@ function conversations() {
       if (phone.matches) return;
       e.preventDefault();
       openOptions(row);
+      // Firefox dismisses the popover if the opening press ends outside it.
+      if (e.isTrusted && e.pointerType==='mouse' && e.buttons) $('#menu').setPointerCapture(e.pointerId);
     };
     const restore=hidden && action('Restore',null,()=>placeBot(b,'normal'),{
       label:`Restore ${b.name}`,title:`Show ${b.name} in Chats`,class:'restore',test:`restore-${b.id}`});

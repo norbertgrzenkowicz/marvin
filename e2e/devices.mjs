@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { chromium, firefox } from 'playwright-core';
 
 async function queuedRetry(page, waitFor, api, source, effects, proof) {
   const write = '/tool save {"build":85}';
@@ -1077,6 +1078,39 @@ export async function reviewInventory({browser,base,api}) {
   }
 }
 
+export async function botContextMenu({browser,base}) {
+  const page=await browser.newPage({reducedMotion:'reduce'});
+  page.setDefaultTimeout(4500);
+  try {
+    await page.goto(base);
+    const menu=page.locator('#menu');
+    const remove=menu.getByRole('button',{name:'Delete bot'});
+    const scout=page.getByTestId('bot-scout');
+    await scout.hover();
+    await page.mouse.down({button:'right'});
+    await page.mouse.up({button:'right'});
+    assert.ok(await remove.isVisible(),`${browser.browserType().name()}: releasing over the row dismissed the bot menu`);
+    assert.equal(await menu.locator('small').innerText(),'Scout');
+
+    await page.getByTestId('bot-marvin').click({button:'right'});
+    assert.ok(await menu.getByText('Marvin',{exact:true}).isVisible());
+    await page.keyboard.press('Escape');
+    assert.ok(await menu.isHidden());
+
+    await scout.hover();
+    await page.mouse.down({button:'right'});
+    if (await remove.isVisible()) {
+      const box=await remove.boundingBox();
+      await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    }
+    await page.mouse.up({button:'right'});
+    assert.ok(await remove.isVisible());
+    assert.equal(await page.locator('#delete-confirmation').count(),0);
+    await page.getByRole('searchbox',{name:'Search chats'}).click();
+    assert.ok(await menu.isHidden());
+  } finally { await page.close(); }
+}
+
 export async function confirmCurrentBot({browser,base,api}) {
   const page=await browser.newPage();
   page.setDefaultTimeout(4500);
@@ -1598,6 +1632,12 @@ export async function checkDevices({ base, proof, api, waitFor, source, effects,
   const browser = await chromium.launch();
   const errors = [];
   try {
+    await botContextMenu({browser,base});
+    if (existsSync(firefox.executablePath())) {
+      const gecko=await firefox.launch();
+      try { await botContextMenu({browser:gecko,base}); }
+      finally { await gecko.close(); }
+    }
     await deleteAcrossDevices({browser,base,proof,api});
     await crossModeWrites({browser,base,api,waitFor,effects,proof,source});
     await delayedDictation(browser, base);
