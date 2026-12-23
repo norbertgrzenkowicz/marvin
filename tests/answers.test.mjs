@@ -87,27 +87,58 @@ test('a report can be replayed from the thread after the incoming banner is gone
   get('hang-up').click();
 });
 
-test('Stop identifies progress and the originating turn even when two tasks use the same tool',async t=>{
-  t.mock.method(Date,'now',()=>77345);
+test('activity summarizes the question in its language without repeating it in chat or the inbox',async()=>{
+  const {doc,state,refresh,get}=await chat([report()]);
+  const activity=doc.getElementById('activity');
+  for (const [language,text,summary] of [
+    ['en-US','jaki jest ostatni mejl ktory dostalem?','Sprawdzam ostatnią wiadomość'],
+    ['en-US','Pokaż mi najnowszego e-maila','Sprawdzam ostatnią wiadomość'],
+    ['en-US','Jaki był mój ostatni mail?','Sprawdzam ostatnią wiadomość'],
+    ['pl-PL','What was my last email?','Checking your latest email'],
+    ['pl-PL','Draft an email to Alex','Drafting your email'],
+    ['en-US','Sprawdz moj kalendarz na jutro','Sprawdzam Twój kalendarz'],
+    ['pl-PL','Hey, something, please.','Thinking it through'],
+    ['en-US','Co o tym myślisz?','Zastanawiam się nad tym'],
+    ['pl-PL','/sessions','Sprawdzam aktywne sesje'],
+    ['en-US','/tool deployment_status {}','Checking deployment status'],
+    ['en-US','/tool lookup {"query":"ostatnia wiadomość"}','Running a tool'],
+  ]) {
+    state.bots[0].language=language;
+    state.jobs=[{id:'current',botId:'marvin',text,status:'running',channel:'chat'}];
+    await refresh();
+    assert.equal(activity.textContent,summary);
+    assert.equal(get('bot-marvin').querySelector('.preview').textContent,summary);
+    const stop=activity.querySelector('button');
+    assert.equal(stop.getAttribute('aria-label'),'Stop task');
+    assert.ok(!stop.title.includes(text));
+  }
+});
+
+test('Stop distinguishes identical tasks and keeps its target when the queue changes',async()=>{
   const {doc,state,refresh,posts}=await chat([report()]);
-  const job={botId:'marvin',text:'/tool release_status {"build":83}',at:12345};
-  state.jobs=[{...job,id:'running',status:'running',progress:'Scout · 1 of 2',channel:'voice'},
-    {...job,id:'waiting',status:'queued',channel:'chat'}];
+  const job={botId:'marvin',text:'/tool release_status {"build":83}',channel:'chat',status:'queued'};
+  state.jobs=[{...job,id:'waiting'}, {...job,id:'running',status:'running',progress:'Scout · 1 of 2',channel:'voice'}];
   await refresh();
-  const tasks=doc.getElementById('activity').children;
-  assert.equal(tasks.length,2);
-  assert.match(tasks[0].textContent,/release status/i);
-  assert.match(tasks[0].textContent,/Scout · 1 of 2/);
-  assert.match(tasks[0].textContent,/Voice request · 1:05/);
-  assert.match(tasks[1].textContent,/Queued.*Chat/);
-  const stop=tasks[0].querySelector('button');
-  assert.match(stop.getAttribute('aria-description'),/release status.*Scout.*Voice/i);
-  stop.click();
+  const activity=doc.getElementById('activity');
+  const [running,waiting]=activity.children;
+  assert.match(running.textContent,/Checking release status/);
+  assert.doesNotMatch(activity.textContent,/Voice|Chat|Scout|1 of 2|Stop|Working|build/);
+  assert.match(running.querySelector('button').getAttribute('aria-description'),/release status.*Scout.*Voice/i);
+  waiting.querySelector('button').focus();
+  state.jobs.unshift({...job,id:'later'});
+  await refresh();
+  assert.equal(new Set(activity.children.map(row=>row.textContent)).size,3);
+  const stops=activity.querySelectorAll('button');
+  assert.equal(new Set(stops.map(button=>button.getAttribute('aria-label'))).size,3);
+  const spoken=[stops[1].getAttribute('aria-label'),stops[1].getAttribute('aria-description')].join(' ');
+  assert.equal(spoken.match(/Checking release status/g)?.length,1);
+  assert.equal(doc.activeElement,stops[1]);
+  doc.activeElement.click();
   await tick();
-  assert.deepEqual(posts,[{path:'/api/cancel',body:{id:'running',botId:'marvin'}}]);
+  assert.deepEqual(posts,[{path:'/api/cancel',body:{id:'waiting',botId:'marvin'}}]);
   state.jobs=[];
   await refresh();
-  assert.equal(doc.getElementById('activity').children.length,0);
+  assert.equal(activity.children.length,0);
 });
 
 test('a stopped external action lets me copy the original request without running it again',async t=>{

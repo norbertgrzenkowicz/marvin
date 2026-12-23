@@ -1716,10 +1716,14 @@ export async function checkDevices({ base, proof, api, waitFor, source, effects,
       return {job, release};
     };
     const first = await submit('cancel');
-    await phone.locator('#activity').getByText(/Working.*Voice/).waitFor();
+    const activity=phone.locator('#activity');
+    await activity.getByText('Checking release status',{exact:true}).waitFor();
+    assert.equal(await activity.innerText(),'Checking release status');
     assert.match(await stop.getAttribute('aria-description'),/release status.*Voice/i);
+    const touchTarget=await stop.boundingBox();
+    assert.ok(touchTarget.width>=44 && touchTarget.height>=44);
+    assert.equal(await activity.evaluate(el=>el.getAnimations({subtree:true}).length),0);
     await phone.screenshot({path:join(proof,'phone-stop.png')});
-    assert.match(await phone.locator('#activity').innerText(),/Voice request · \d+:\d\d/);
     await stop.tap();
     await waitFor(s => s.jobs.find(j => j.id === first.job.id)?.status === 'cancelled');
     first.release();
@@ -1727,8 +1731,27 @@ export async function checkDevices({ base, proof, api, waitFor, source, effects,
     await desktop.screenshot({path:join(proof,'desktop-stopped.png')});
     const second = await submit('hangup');
     await desktop.getByTestId('hang-up').click();
+    const work=desktop.locator('#activity');
+    await work.getByText('Checking release status',{exact:true}).waitFor();
+    assert.equal(await work.evaluate(el=>el.getAnimations({subtree:true}).filter(a=>a.effect.getTiming().iterations===Infinity).length),3);
+    const question='jaki jest ostatni mejl ktory dostalem?';
+    await desktop.getByTestId('composer').fill(question);
+    await desktop.keyboard.press('Enter');
+    await work.getByText(/Sprawdzam ostatnią wiadomość/).waitFor();
+    const queued=(await api('state')).jobs.find(j=>j.text===question);
+    assert.equal(queued.status,'queued');
+    await desktop.getByTestId('composer').focus();
+    await desktop.keyboard.press('Shift+Tab');
+    await desktop.keyboard.press('Shift+Tab');
+    const focused=work.locator('button:focus-visible');
+    assert.equal(await focused.getAttribute('data-stop-job'),queued.id);
+    assert.equal(await focused.evaluate(el=>getComputedStyle(el).opacity),'1');
+    await desktop.screenshot({path:join(proof,'desktop-queued-stop.png')});
+    await desktop.keyboard.press('Enter');
+    await waitFor(s=>s.jobs.some(j=>j.id===queued.id && j.status==='cancelled') &&
+      s.jobs.some(j=>j.id===second.job.id && j.status==='running'));
     await desktop.getByTestId('bot-scout').click();
-    await desktop.getByTestId('bot-marvin').locator('.pulse').waitFor();
+    await desktop.getByTestId('bot-marvin').getByText('Checking release status',{exact:true}).waitFor();
     await desktop.screenshot({path:join(proof,'desktop-working.png')});
     second.release();
     await transcript.filter({hasText:'Approved build 83'}).waitFor();
@@ -1742,11 +1765,12 @@ export async function checkDevices({ base, proof, api, waitFor, source, effects,
     const state = await api('state');
     const replies = id => state.messages.filter(m=>m.role==='assistant' && m.jobId===id);
     assert.equal(replies(first.job.id).length,0);
+    assert.equal(replies(queued.id).length,0);
     assert.deepEqual(replies(second.job.id).map(m=>m.text),['Approved build 83']);
     assert.deepEqual(errors,[]);
     await phone.screenshot({path:join(proof,'phone-after-close.png')});
     await writeFile(join(proof,'devices.json'),JSON.stringify({
-      jobs:state.jobs.filter(j=>[first.job.id,second.job.id].includes(j.id)), messages:state.messages, errors
+      jobs:state.jobs.filter(j=>[first.job.id,second.job.id,queued.id].includes(j.id)), messages:state.messages, errors
     },null,2));
     console.log('Two devices: private rules, remote cancellation and one answer after hang-up and reload.');
     await lostReceipts(phone,waitFor,effects,proof);

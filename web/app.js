@@ -401,14 +401,14 @@ function conversations() {
     const hits = search ? thread.filter(m=>m.text.toLocaleLowerCase().includes(search)) : thread;
     const match = search ? hits[0] : hits.at(-1);
     if (search && !match && !b.name.toLocaleLowerCase().includes(search)) continue;
-    const active = !search && state.jobs.find(j=>j.botId===b.id && ['running','queued'].includes(j.status));
+    const active = !search && state.jobs.findLast(j=>j.botId===b.id && ['running','queued'].includes(j.status));
     const pending = !search && (current!==b.id || (phone.matches && !$('#shell').classList.contains('chat'))) && drafts.get(b.id)?.text;
     const failed = !search && !active && !pending && match?.jobId && state.jobs.some(j=>j.botId===b.id && j.id===match.jobId && j.status==='failed');
     const interrupted = failed && interruptedWrite(match,state.jobs);
     const checked = interrupted && checkedActions.has(`${b.id}:${match.id}`);
     const failure = failed && (checked ? 'Checked' : interrupted ? 'Result unknown' : 'Failed');
     const attention = hidden ? 'Hidden' : voiceDrafts.has(b.id) ? 'Unsent' : failure || (unread.has(b.id) ? 'New' : '');
-    const preview = active ? taskTitle(active) : interrupted ? taskName({text:interrupted}) :
+    const preview = active ? taskSummary(active,b.language) : interrupted ? taskName({text:interrupted}) :
       pending || (match ? (match.role==='user'?'You: ':'')+(search?match.text:speechText(match).replace(/\n+/,' · ')) : roleTitle(b) || 'New conversation');
     const portrait=avatar(b,48);
     if (b.color && state.bots.find(other=>other.color?.toLowerCase()===b.color.toLowerCase())?.id!==b.id) {
@@ -432,7 +432,7 @@ function conversations() {
         hidden ? badge :
         match && (search ? el('small',{},`${hits.length} ${hits.length===1?'match':'matches'}`) : el('time',{},clock(match.at)))),
       el('span',{class:'row-summary'},!hidden && badge,
-        el('span',{class:'preview'},active && el('span',{class:'pulse'}),!active && pending && el('strong',{},'Draft: '),highlight(preview,search,true)))));
+        el('span',{class:'preview'},active && activityDots(),!active && pending && el('strong',{},'Draft: '),highlight(preview,search,true)))));
     if (b.id === current) row.setAttribute('aria-current','page');
     const options=iconButton(`Options for ${b.name}`,'more',()=>openOptions(options),{class:'bare bot-options',test:`options-${b.id}`});
     options.setAttribute('aria-haspopup','true');
@@ -736,43 +736,55 @@ function taskName(job) {
   return tool ? tool[0].toUpperCase()+tool.slice(1).replaceAll('_',' ') : job.text;
 }
 
-function taskTitle(job) {
-  return [job.status==='running'?'Working':'Queued',taskName(job),job.progress].filter(Boolean).join(' · ');
+function taskSummary(job,language) {
+  const text=(job.text || '').trim().toLowerCase();
+  const command=text.startsWith('/') && text.split(/\s+/,1)[0];
+  const words=command?'':text.normalize('NFD').replace(/\p{M}/gu,'').replaceAll('ł','l');
+  const polish=/\b(jak[iaeo]?|co|czy|kiedy|gdzie|kto|mam|moj[aey]?|ostatni[aey]?|mejl\w*|sprawdz|pokaz|napisz|prosze|wiadomosc\w*|kalendarz\w*)\b/.test(words);
+  const english=/\b(what|who|where|when|how|why|the|my|please|hey|check|show|write|draft|latest|last|inbox|calendar)\b/.test(words);
+  const pl=command ? language==='pl-PL' : polish || (!english && (/[ąćęłńóśźż]/.test(text) || language==='pl-PL'));
+  if (job.flowId) return pl?'Uruchamiam kolejne kroki':'Running your workflow';
+  if (command==='/tool') {
+    const subject=/^\/tool\s+([a-z]{2,20})_status(?:\s|$)/.exec(text)?.[1];
+    if (subject) return pl?'Sprawdzam bieżący stan':`Checking ${subject} status`;
+    return pl?'Korzystam z narzędzia':'Running a tool';
+  }
+  if (command==='/sessions') return pl?'Sprawdzam aktywne sesje':'Checking active sessions';
+  if (command==='/compare') return pl?'Porównuję wyniki kompilacji':'Comparing the builds';
+  if (command==='/recall') return pl?'Sprawdzam zapisane reguły':'Checking saved rules';
+  if (/\b((mail|e-?mail|mejl)\w*|inbox|poczt\w*|wiadomosc\w*)\b/.test(words)) {
+    if (/\b(draft|write|compose|napisz|przygotuj)\b/.test(words)) return pl?'Piszę szkic wiadomości':'Drafting your email';
+    if (/\b(last|latest|newest|most recent|ostatni\w*|najnowsz\w*)\b/.test(words)) return pl?'Sprawdzam ostatnią wiadomość':'Checking your latest email';
+    return pl?'Sprawdzam skrzynkę odbiorczą':'Checking your inbox';
+  }
+  if (/\b(calendar|kalendarz\w*)\b/.test(words)) return pl?'Sprawdzam Twój kalendarz':'Checking your calendar';
+  return pl?'Zastanawiam się nad tym':'Thinking it through';
 }
 
-let elapsedTimer;
+function activityDots() {
+  const dots=el('span',{class:'activity-dots'},el('i'),el('i'),el('i'));
+  dots.setAttribute('aria-hidden','true');
+  return dots;
+}
+
 function activity(jobs) {
-  clearInterval(elapsedTimer);
-  const timers=[];
   const focused=document.activeElement?.dataset?.stopJob;
-  const rows=jobs.map(j=>{
+  let restore;
+  const rows=jobs.toReversed().map((j,i)=>{
+    const summary=taskSummary(j,bot().language);
+    const label=jobs.length>1 ? `Stop task ${i+1}` : 'Stop task';
     const channel={voice:'Voice',computer:'Computer',call:'Report',chat:'Chat'}[j.channel];
-    const status=j.progress || (j.status==='running'?'Working':'Queued');
-    const detail=[status,channel && `${channel} request`].filter(Boolean).join(' · ');
-    const elapsed=j.at ? el('time',{title:`Requested ${clock(j.at)}`}) : null;
-    if (elapsed) timers.push({elapsed,at:j.at});
-    const name=taskName(j);
-    const stop=action('Stop','stop',async()=>{
+    const stop=iconButton(label,'stop',async()=>{
       try { await post('/api/cancel',{id:j.id,botId:j.botId}); } catch (err) { notify(err.message); }
-    },{class:'stop-task',label:'Stop task'});
+    },{class:'bare stop-task'});
     stop.dataset.stopJob=j.id;
-    stop.setAttribute('aria-description',`${name} · ${detail}`);
-    stop.title=`Stop ${name}`;
-    return el('div',{class:'work'},j.channel==='voice' ? el('span',{class:'voice-task'},icon('bars',20)) : el('span',{class:'pulse'}),
-      el('span',{title:j.text},el('strong',{},name),el('small',{},detail,elapsed && ' · ',elapsed)),stop);
+    stop.setAttribute('aria-description',[summary,j.status==='queued' && 'Queued',j.progress,channel].filter(Boolean).join(' · '));
+    if (j.id===focused) restore=stop;
+    return el('div',{class:j.status==='queued'?'work queued':'work'},activityDots(),
+      el('span',{role:'status'},jobs.length>1 && `${i+1}. `,summary),stop);
   });
-  if (timers.length) {
-    const tick=()=>{
-      for (const {elapsed,at} of timers) {
-        const seconds=Math.max(0,Math.floor((Date.now()-at)/1000));
-        elapsed.textContent=`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
-      }
-    };
-    tick();
-    elapsedTimer=setInterval(tick,1000);
-  }
   $('#activity').replaceChildren(...rows);
-  if (focused) rows.find(row=>row.lastElementChild.dataset.stopJob===focused)?.lastElementChild.focus({preventScroll:true});
+  restore?.focus({preventScroll:true});
 }
 
 function received(botId,id) {
