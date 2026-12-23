@@ -1168,7 +1168,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
       sendsInFlight = Math.max(0, sendsInFlight - 1);
       if (activeTurn === turn) activeTurn = null;
       if (ended) return;
-      const submissionId = normalizeJobId(error?.submissionId);
+      const submissionId = normalizeJobId(error?.submissionId) ?? turn.preferredId;
       if (submissionId != null && deliveredJobs.has(submissionId)) {
         resolveDraft(turn.retryKey ?? submissionId);
         jobTexts.delete(submissionId);
@@ -1506,8 +1506,8 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     for (const [key, draft] of unsettledDrafts) {
       if (activeTurn?.retryKey !== key && !queuedTurns.some(turn => turn.retryKey === key)) turns.push(draft);
     }
-    if (activeTurn?.sending) turns.push(activeTurn);
-    turns.push(...queuedTurns);
+    if (activeTurn?.sending && !deliveredJobs.has(activeTurn.preferredId)) turns.push(activeTurn);
+    turns.push(...queuedTurns.filter(turn=>!deliveredJobs.has(turn.preferredId)));
     const text = trimCommand(inputEl.value);
     if (text && !unsettledDrafts.has(restoredDraftKey())) turns.push({ text });
     return turns;

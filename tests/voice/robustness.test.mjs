@@ -1455,6 +1455,37 @@ test('a deliberate repeat after a confirmed answer receives a fresh ID', async (
   assert.notEqual(aPosts[1], aId);
 });
 
+test('a late receipt retires the retry even if the request is still in flight at hang-up', async t=>{
+  const retry=Promise.withResolvers();
+  const {dialog,call,endedTurns}=open(t,{send:async(text,id)=>{
+    if (!id) throw Object.assign(Error('no receipt'),{submissionId:'write'});
+    return retry.promise;
+  }});
+  submitForm(dialog,'save changes');
+  await tick();
+  submitForm(dialog,'save changes');
+  assert.equal(call.reply('Saved','write'),true);
+  call.end();
+  retry.resolve('write');
+  assert.deepEqual(endedTurns(),[]);
+});
+
+test('a retry error without an ID cannot restore a turn already confirmed by its assigned ID', async t=>{
+  const retry=Promise.withResolvers();
+  const {dialog,call}=open(t,{send:async(text,id)=>{
+    if (!id) throw Object.assign(Error('no receipt'),{submissionId:'write'});
+    return retry.promise;
+  }});
+  submitForm(dialog,'save changes');
+  await tick();
+  submitForm(dialog,'save changes');
+  assert.equal(call.reply('Saved','write'),true);
+  retry.reject(Error('connection interrupted'));
+  await tick();
+  assert.deepEqual(call.unsent(),[]);
+  assert.equal(byTestId(dialog,'voice-input').value,'');
+});
+
 test('a late ambiguous error for a consumed reply does not restore it as unsent', async (t) => {
   let rejectRetry;
   let resolveB;
