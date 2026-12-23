@@ -497,6 +497,7 @@ export function createVoicePlayer(info, { speech, isHidden, onStart, onEnd, onEr
           const endMs = validDuration > 0 ? Math.max(SPEECH_END_BASE_MS, validDuration * 1000 + 1500) : SPEECH_END_BASE_MS * 3;
           setPlaybackTimer(p, 'end', stall, endMs);
         }
+        if (!p.progress) p.clockAt = ctx.currentTime;
         source.start(0);
         if (isStale()) return;
         p.started = true;
@@ -616,5 +617,11 @@ export function createVoicePlayer(info, { speech, isHidden, onStart, onEnd, onEr
     closeAudioContext();
   }
 
-  return { play, preview, prepare: ensureAudioContext, pause, resume, seek, setSpeed, stop: cancelSpeech, close };
+  function monitor(rec) {
+    if (playback?.started && playback.source && !playback.progress) {
+      rec?.monitorPlayback?.(playback.source.buffer, audioCtx, playback.clockAt);
+    }
+  }
+
+  return { play, preview, prepare: ensureAudioContext, monitor, pause, resume, seek, setSpeed, stop: cancelSpeech, close };
 }

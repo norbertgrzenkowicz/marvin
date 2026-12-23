@@ -17,6 +17,7 @@ const bubbles = new Map();
 const checkedActions = new Set();
 const draft = $('#draft'), scroll = $('#scroll'), sheet = $('#sheet');
 let current = 'marvin', state, call, callBotId, stopDictation, computer = false;
+let draftEdits = 0, outgoingDraft;
 let token = sessionStorage.getItem('marvin-token') || '';
 let events, retry, openWorkflow, loginDismissed = false;
 const refresh = refreshQueue(loadState);
@@ -295,7 +296,8 @@ function openMenu(target, trigger, items, owner=current, anchor=trigger) {
 }
 
 function composeState() {
-  const filled = !!trimCommand(draft.value);
+  const filled = !!trimCommand(draft.value) || !!stopDictation?.finish;
+  $('#mic').disabled = !!stopDictation?.finishing || !!outgoingDraft && outgoingDraft===drafts.get(current);
   $('#send').hidden = !filled;
   $('#call').hidden = filled;
   draft.style.height = 'auto';
@@ -939,11 +941,11 @@ function recognition() {
   return localRecognition(async (pcm,language,signal)=>{
     const headers={'Content-Type':'application/octet-stream'};
     if (token) headers.Authorization=`Bearer ${token}`;
-    const res=await fetch(`/api/transcribe?lang=${micLanguage}`,{method:'POST',headers,body:pcm,signal});
+    const res=await fetch(`/api/transcribe?lang=${language}`,{method:'POST',headers,body:pcm,signal});
     if (res.status===422) throw new Error('Uncertain language',{cause:'uncertain-language'});
     if (!res.ok) throw Error('Transcription failed');
     return (await res.json()).text;
-  });
+  },()=>micLanguage);
 }
 
 function voice(message) {
@@ -1021,6 +1023,9 @@ function incoming() {
 function stopMic() {
   stopDictation?.();
   stopDictation = null;
+  draft.required = true;
+  composeState();
+  if ($('#mic').classList.contains('recording')) $('#mic').replaceChildren(icon('mic'));
   $('#mic').classList.remove('recording');
   $('#mic').setAttribute('aria-label','Dictate');
   $('#mic').title = state?.whisper ? `Dictate · ${micLanguages.get(micLanguage)}` : 'Dictate';
@@ -1068,28 +1073,51 @@ function hideFind() {
 
 function startDictation(retry = false) {
   if (call?.docked) call.end();
-  const prefix = trimCommand(draft.value);
+  const prefix = draft.value;
+  const local = recognition();
   $('#mic').classList.add('recording');
+  $('#mic').replaceChildren(icon('stop'));
   $('#mic').setAttribute('aria-label','Stop dictation');
   $('#mic').title = 'Stop dictation';
   const preview = text=>{
-    draft.value = [prefix,text].filter(Boolean).join(' ');
+    const before = local ? draft.value : prefix;
+    draft.value = before + (before && !/\s$/.test(before) ? ' ' : '') + text;
     updateDraft();
   };
-  stopDictation = dictate(bot().language,text=>{
-    preview(text);
-    stopMic();
+  stopDictation = dictate(bot().language,(text,phrase)=>{
+    preview(local ? phrase : text);
+    if (!local) stopMic();
   },err=>{stopMic(); notify(err.message);},(status,canRetry)=>{
     const label = $('#dictation-status');
-    label.querySelector('span').textContent = state.whisper ? `${status} · ${micLanguages.get(micLanguage)}` : status;
+    label.querySelector('span').textContent = local ? `${status} · ${micLanguages.get(micLanguage)}` : status;
     $('#retry-dictation').hidden = !canRetry;
     label.hidden = false;
-  },retry,{meter:$('#dictation-meter'),preview,recognition:recognition()});
+  },retry,{meter:$('#dictation-meter'),preview,recognition:local,onWarning:message=>notify(message)});
+  draft.required = !stopDictation?.finish;
+  composeState();
   if (!$('#mic').classList.contains('recording')) stopMic();
+}
+function finishDictation() {
+  const session = stopDictation;
+  if (!session?.finish) {
+    stopMic();
+    return true;
+  }
+  if (!session.finishing) {
+    $('#mic').disabled = true;
+    $('#dictation-status span').textContent = 'Finishing dictation…';
+    session.finishing = session.finish().then(ok=>{
+      if (session !== stopDictation) return false;
+      stopMic();
+      if (!ok) notify('Part of your dictation was unclear. Review the draft before sending.');
+      return ok;
+    });
+  }
+  return session.finishing;
 }
 $('#mic').onclick = () => {
   if (!stopDictation) startDictation();
-  else if (!stopDictation.finish?.()) stopMic();
+  else finishDictation();
 };
 $('#retry-dictation').onclick = () => {
   stopMic();
@@ -1098,11 +1126,15 @@ $('#retry-dictation').onclick = () => {
 
 $('#compose').onsubmit = async e => {
   e.preventDefault();
-  const text = draft.value, id = current, submitted = drafts.get(id);
-  if (!trimCommand(text) || $('#send').disabled || !state) return;
-  stopMic();
+  if ($('#send').disabled || !state) return;
+  const id = current, mode = computer, edits = draftEdits;
   $('#send').disabled=true;
   try {
+    if (stopDictation && !await finishDictation()) return;
+    const text = draft.value, submitted = drafts.get(id);
+    if (!trimCommand(text) || !state || id!==current || mode!==computer || edits!==draftEdits) return;
+    outgoingDraft = submitted;
+    composeState();
     await send(text);
     if (drafts.get(id)!==submitted) return;
     drafts.delete(id);
@@ -1113,10 +1145,15 @@ $('#compose').onsubmit = async e => {
       draft.focus();
     } else conversations();
   } catch (err) { notify(err.message); }
-  finally { $('#send').disabled=false; }
+  finally {
+    outgoingDraft = undefined;
+    $('#send').disabled=false;
+    composeState();
+  }
 };
 draft.oninput = () => {
-  if (stopDictation) stopMic();
+  draftEdits++;
+  if (stopDictation && !stopDictation.finish) stopMic();
   updateDraft();
 };
 draft.onkeydown = e => {

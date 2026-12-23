@@ -322,7 +322,7 @@ main:has(#report-player [data-state="speaking"],#report-player [data-state="paus
 #voice-recovery p {overflow-wrap:anywhere;max-height:5em;overflow:auto}
 #voice-recovery small {color:var(--muted)}
 #voice-recovery button {min-width:44px;min-height:44px}
-#dictation-status {display:flex;align-items:center;gap:14px;padding:8px 16px;margin-bottom:8px;background:var(--surface,#252527);border:1px solid var(--line);border-radius:20px;color:var(--text)}
+#dictation-status {display:flex;align-items:center;gap:14px;min-height:58px;padding:8px 16px;margin-bottom:8px;background:var(--surface,#252527);border:1px solid var(--line);border-radius:20px;color:var(--text)}
 #dictation-meter {min-width:0;width:0;flex:1;height:40px;color:#ff987e}
 #dictation-status span {display:flex;align-items:center;gap:7px}
 #dictation-status span:before {content:"";width:7px;height:7px;flex:none;border-radius:50%;background:#ff987e}

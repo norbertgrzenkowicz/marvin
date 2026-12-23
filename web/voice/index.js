@@ -48,7 +48,7 @@ const ICONS = {
 };
 
 const MIC_MESSAGES = {
-  'uncertain-language': 'Couldn’t identify Polish or English. Choose a microphone language in + or in the call and repeat.',
+  'uncertain-language': 'I didn’t catch that. Try again or choose Polski or English.',
   transcription: 'Local transcription failed. Check the connection to Marvin and try again.',
   unsupported: 'Voice input is not available in this browser. Type your message instead.',
   'not-allowed': 'Microphone access is blocked. Allow the microphone in your browser settings, then unmute and try again, or type below.',
@@ -244,6 +244,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     speech, allowOtherVoices, isHidden, onHidden: holdCurrentPlayback, onEnd: finishPlayback, onError: failPlayback,
     onProgress: updatePlaybackProgress,
     onStart(notice) {
+      player.monitor(activeRec);
       playback.sourceNotice = notice;
       if (playback.report) reportProgress = null;
       setPhase('speaking');
@@ -435,6 +436,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
 
   // ---- Rendering ----
   function statusLabel() {
+    if (activeRec?.duplex && activeRec.busy) return micStatus || 'Listening';
     if (reportReplayReady()) return 'Report finished';
     if (report && failedReplay) return 'Playback failed';
     if (report && phase === 'idle' && !playback) return 'Playback stopped';
@@ -451,6 +453,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     if (!recSupported) return 'Voice input is not available in this browser. Type below.';
     if (micBlocked) return 'Microphone unavailable. Type below.';
     if (!retrySetup.hidden) return 'Your browser may still be downloading the model. Retry only if the download stopped.';
+    if (activeRec?.duplex) return 'Keep talking. You can interrupt me.';
     if (micStatus) return 'You can type while your browser prepares voice input.';
     return 'Say something, or type below.';
   }
@@ -498,7 +501,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
 
   function render() {
     if (!dialog) return;
-    dialog.setAttribute('data-state', reportProgress?.paused ? 'paused' : phase === 'listening' && micStatus ? 'preparing' : phase);
+    dialog.setAttribute('data-state', reportProgress?.paused ? 'paused' : phase === 'listening' && micStatus && !activeRec?.duplex ? 'preparing' : phase);
     dialog.setAttribute('data-muted', muted ? 'true' : 'false');
     statusTextEl.textContent = statusLabel();
 
@@ -512,6 +515,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     hintEl.textContent = hintEl.hidden ? '' : emptyHint();
 
     interruptBtn.hidden = !(playback || phase === 'speaking');
+    if (!report) interruptLabel.textContent = activeRec?.duplex ? 'Speak or tap to interrupt' : 'Tap to interrupt';
     sourceNoteEl.hidden = !playback?.sourceNotice;
     if (playback?.sourceNotice) sourceNoteEl.textContent = playback.sourceNotice;
     micOffEl.hidden = !report || !muted;
@@ -639,6 +643,10 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
 
   function focusInput() {
     clearFocusTimer();
+    if (activeRec?.duplex) {
+      setPhase('listening');
+      return;
+    }
     typingMode = true;
     try {
       if (typeof inputEl.focus === 'function') inputEl.focus();
@@ -787,7 +795,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
 
   function startPlayback(text, jobId, userText, isReport = false) {
     if (ended) return;
-    stopRecognition();
+    if (!activeRec?.duplex) stopRecognition();
     clearRestartTimer();
     reportReplay = null;
     reportProgress = null;
@@ -827,6 +835,9 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     cancelSetup(rec);
     rec.onstart = null;
     rec.onresult = null;
+    rec.onspeechstart = null;
+    rec.onstatus = null;
+    rec.onwarning = null;
     rec.onerror = null;
     rec.onend = null;
     rec.onspeechend = null;
@@ -871,23 +882,25 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
   }
 
   function startListening(retry = false) {
-    if (ended || playback || phase === 'speaking') return;
+    if (ended || muted || micBlocked || typingMode) return;
+    const parallel = recognition && !report && !playback?.report && (playback || hasWaitingTurn());
+    if (!parallel && (playback || phase === 'speaking')) return;
     if (isHidden()) {
       if (phase !== 'thinking') setPhase('idle');
       return;
     }
-    if (replyBacklog.length || heldReplies.length || failedReplay || hasWaitingTurn()) {
+    if (!parallel && (replyBacklog.length || heldReplies.length || failedReplay || hasWaitingTurn())) {
       if (hasWaitingTurn()) setPhase('thinking');
       else if (phase !== 'idle') setPhase('idle');
       else render();
       return;
     }
-    if (muted || typingMode || micBlocked || !recSupported) {
+    if (!recSupported) {
       if (phase !== 'speaking' && phase !== 'thinking') setPhase('idle');
       return;
     }
     if (activeRec) {
-      setPhase('listening');
+      if (!parallel) setPhase('listening');
       return;
     }
     const Ctor = recognition || getRecognitionCtor();
@@ -915,13 +928,28 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
 
     rec.onstatus = label => {
       if (activeRec !== rec) return;
-      stopMeter?.();
+      if (!rec.duplex) stopMeter?.();
       micStatus = label;
       render();
+    };
+    rec.onwarning = code => {
+      if (activeRec !== rec) return;
+      showNote(micErrorMessage(code));
+    };
+    rec.onspeechstart = () => {
+      if (activeRec !== rec || !rec.duplex || muted || ended || isHidden()) return;
+      micStatus = '';
+      noteEl.hidden = true;
+      if (playback) cancelSpeech();
+      replyBacklog.length = 0;
+      if (activeTurn) activeTurn.interrupted = true;
+      for (const turn of queuedTurns) turn.interrupted = true;
+      setPhase('listening');
     };
     rec.onstart = () => {
       if (activeRec !== rec || ended) return;
       sawStart = true;
+      player.monitor(rec);
       stopMeter?.();
       stopMeter = startMeter(meter,undefined,recognition && rec);
       rapidEnds = 0;
@@ -929,7 +957,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
       render();
     };
     rec.onresult = (event) => {
-      if (activeRec !== rec || ended || phase !== 'listening') return;
+      if (activeRec !== rec || ended || muted || isHidden() || (!rec.duplex && phase !== 'listening')) return;
       sawResult = true;
       rapidEnds = 0;
       let finalText = '';
@@ -950,7 +978,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
       render();
       const spoken = trimCommand(finalText);
       if (spoken) {
-        stopRecognition();
+        if (!rec.duplex) stopRecognition();
         submit(spoken, false);
       }
     };
@@ -978,7 +1006,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
       }
     };
     activeRec = rec;
-    phase = 'listening';
+    if (!parallel) phase = 'listening';
     try {
       startRecognition(rec, () => activeRec === rec && !ended && !isHidden(), (label, canRetry) => {
         startedAt = Date.now();
@@ -1065,6 +1093,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
       if (restoredDraft && restoredDraft.key === turn.retryKey) restoredDraft.key = key;
     }
     unsettledDrafts.set(key, { text: turn.text, preferredId, channel: turn.channel, fresh: rejected });
+    if (turn.interrupted) unsettledDrafts.get(key).interrupted = true;
     if (preferredId != null) {
       jobTexts.set(preferredId, turn.text);
       if (deferredReplies.has(preferredId)) {
@@ -1140,7 +1169,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
   function startTurn(turn) {
     cancelSpeech();
     clearReportReplay();
-    stopRecognition();
+    if (!activeRec?.duplex) stopRecognition();
     clearRestartTimer();
     clearAlert();
     noteEl.hidden = true;
@@ -1153,6 +1182,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     turn.jobId = null;
     activeTurn = turn;
     setPhase('thinking');
+    if (recognition && !activeRec && !report) startListening();
     sendsInFlight++;
     runSend(turn);
   }
@@ -1235,6 +1265,8 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
 
   function handleReply(text, id, onConsumed) {
     if (ended) return false;
+    const interrupted = unsettledDrafts.get(id)?.interrupted ||
+      (activeTurn?.interrupted && (id == null || activeTurn.jobId === id));
     let userText = null;
     let currentReply = id == null;
     let unresolvedDraft = null;
@@ -1272,6 +1304,10 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
       }
     }
     clearReportReplay();
+    if (interrupted || activeRec?.busy) {
+      drain();
+      return true;
+    }
     const item = { text: clean, jobId: id ?? null, userText };
     if (id != null && playback) {
       replyBacklog.push(item);
@@ -1356,7 +1392,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     }
     clearReportReplay();
     if (playback?.report) player.resume();
-    if (phase === 'idle' && !playback) {
+    if ((phase === 'idle' && !playback) || (recognition && !playback?.report)) {
       clearFocusTimer();
       typingMode = false;
       startListening();
@@ -1428,10 +1464,10 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     () => {
       clearFocusTimer();
       typingMode = true;
-      if (phase === 'listening') {
+      if (phase === 'listening' || activeRec?.duplex) {
         stopRecognition();
         interimTranscript = '';
-        setPhase('idle');
+        if (phase === 'listening') setPhase('idle');
       }
     },
     { signal },
@@ -1441,11 +1477,11 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
     (event) => {
       typingMode = false;
       const next = event?.relatedTarget;
-      if (next && dialog && typeof dialog.contains === 'function' && dialog.contains(next)) return;
+      if (!recognition && next && dialog && typeof dialog.contains === 'function' && dialog.contains(next)) return;
       clearFocusTimer();
       focusTimer = setTimeout(() => {
         focusTimer = null;
-        if (!ended && !typingMode && !isHidden() && phase === 'idle' && !muted && !micBlocked && recSupported) startListening();
+        if (!ended && !typingMode && !isHidden() && (phase === 'idle' || recognition) && !muted && !micBlocked && recSupported) startListening();
       }, 160);
     },
     { signal },
@@ -1469,7 +1505,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
   function handleVisibility() {
     if (ended) return;
     if (isHidden()) {
-      resumeMic = phase === 'listening';
+      resumeMic = phase === 'listening' || activeRec?.duplex;
       clearFocusTimer();
       if (playback) {
         holdCurrentPlayback();
@@ -1494,6 +1530,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
       return;
     }
     drain(resumeMic);
+    if (resumeMic && recognition && !activeRec && !replayTarget()) startListening();
     resumeMic = false;
   }
   if (typeof doc.addEventListener === 'function') {
@@ -1623,7 +1660,7 @@ export function startCall({ bot = {}, send, avatar, initial, initialJobId, jobId
   return api;
 }
 
-export function dictate(language, onText, onError, onStatus = () => {}, retry = false, {meter,preview,recognition} = {}) {
+export function dictate(language, onText, onError, onStatus = () => {}, retry = false, {meter,preview,recognition,onWarning} = {}) {
   if (activeDictateStop) activeDictateStop();
   const lang = typeof language === 'string' && language.trim() ? language.trim() : DEFAULT_LANGUAGE;
   const report = (error) => {
@@ -1658,6 +1695,7 @@ export function dictate(language, onText, onError, onStatus = () => {}, retry = 
   let delivered = false;
   let stopMeter;
   let lastText = '';
+  if (rec.duplex) rec.dictating = true;
   rec.lang = lang;
   rec.continuous = true;
   rec.interimResults = true;
@@ -1668,6 +1706,8 @@ export function dictate(language, onText, onError, onStatus = () => {}, retry = 
     cancelSetup(rec);
     rec.onstart = null;
     rec.onresult = null;
+    rec.onstatus = null;
+    rec.onwarning = null;
     rec.onerror = null;
     rec.onend = null;
   };
@@ -1682,10 +1722,11 @@ export function dictate(language, onText, onError, onStatus = () => {}, retry = 
     report(micError(code));
   };
 
+  rec.onwarning = code => onWarning?.(micErrorMessage(code));
   rec.onstatus = label => {
     if (finished || stopped) return;
-    stopMeter?.();
-    onStatus(label);
+    if (!rec.duplex) stopMeter?.();
+    onStatus(rec.duplex && label && !rec.closing ? 'Still listening' : label || 'Listening');
   };
   rec.onstart = () => {
     if (finished || stopped) return;
@@ -1717,10 +1758,10 @@ export function dictate(language, onText, onError, onStatus = () => {}, retry = 
       preview?.(trimCommand(text + interim));
       if (preview) return;
     }
-    if (gotFinal && clean && clean !== lastText) {
-      lastText = clean;
+    if (gotFinal && clean && (rec.duplex || clean !== lastText)) {
+      lastText = rec.duplex && lastText ? `${lastText} ${clean}` : clean;
       delivered = true;
-      if (typeof onText === 'function') onText(clean);
+      if (typeof onText === 'function') onText(lastText, clean);
     }
   };
   rec.onerror = (event) => {
@@ -1750,10 +1791,9 @@ export function dictate(language, onText, onError, onStatus = () => {}, retry = 
   }
 
   activeDictateStop = stop;
-  if (recognition) stop.finish = () => {
-    if (!rec.finish) return false;
-    rec.finish();
-    return true;
+  if (rec.duplex) stop.finish = () => {
+    stopMeter?.();
+    return rec.finish();
   };
   try {
     startRecognition(rec, () => !stopped && !finished, onStatus, fail, retry);
