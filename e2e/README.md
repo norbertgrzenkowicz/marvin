@@ -26,6 +26,8 @@ Keep the directory printed after `Evidence:`. It contains `doctor.json`, `recove
 
 After `make build`, run `node e2e/conversation.mjs var/whisper/ggml-large-v3.bin /opt/homebrew/share/whisper-cpp/jfk.wav firefox` (omit `firefox` for Chromium). This requires FFmpeg, the installed Playwright browser, IVONA Jacek and a multilingual Whisper model. The test feeds recorded audio, including attenuated playback, into a browser media stream. It checks ordered dictation, edits during recognition, Send with a pending phrase, automatic interruption, microphone release and stored job text. The microphone and room acoustics still need a live check.
 
+In `result.json`, `recallMs` runs from the end of the recorded **Co pamiętasz?** to Web Audio starting a non-silent reply. The test checks the saved memory in that job’s answer. `msToReply` times the local provider’s error reply to the interruption. Both exercise warm transcription and synthesis with no remote model or tools. `interruptMs` runs from the beginning of the interruption to the playback stop request.
+
 ## Targets
 
 | Target | Platform | App | Service |

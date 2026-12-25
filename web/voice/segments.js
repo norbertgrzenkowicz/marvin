@@ -1,6 +1,8 @@
 // The capture worklet delivers 20 ms frames, independent of the device sample rate.
 const historyFrames = 20;
 const quietFrames = 30;
+const tailFrames = 10;
+const maxPreviews = 2;
 
 export function playbackEcho(buffer, context, start = context.currentTime) {
   const output = buffer.getChannelData(0);
@@ -31,11 +33,13 @@ export class Segments {
   voiced = 0;
   quiet = 0;
   speaking = false;
+  previews = 0;
   floor = .001;
 
-  constructor(onStart, onSegment) {
+  constructor(onStart, onSegment, onPause) {
     this.onStart = onStart;
     this.onSegment = onSegment;
+    this.onPause = onPause;
   }
 
   get active() {
@@ -51,6 +55,8 @@ export class Segments {
     if (!above && !this.speaking) this.floor += (rms-this.floor)*.06;
     this.frames.push(leaked ? new Float32Array(frame.length) : frame);
     if (above && !leaked) {
+      this.preview?.cancel();
+      this.preview = null;
       this.voiced++;
       this.quiet = 0;
     } else {
@@ -64,17 +70,29 @@ export class Segments {
       this.onStart();
     }
     if (this.quiet >= quietFrames || this.frames.length >= 3000) this.flush();
+    else if (this.quiet === tailFrames && this.onPause && this.previews < maxPreviews) {
+      this.previews++;
+      this.preview = this.onPause(this.samples());
+    }
+  }
+
+  samples() {
+    const frameSize = this.frames[0].length;
+    const count = this.frames.length - Math.max(0,this.quiet-tailFrames);
+    const samples = new Float32Array(count * frameSize);
+    for (let i=0; i<count; i++) samples.set(this.frames[i],i*frameSize);
+    return samples;
   }
 
   flush() {
     if (!this.speaking && this.voiced < 3) return;
-    const frameSize = this.frames[0].length;
-    const count = this.frames.length - Math.max(0,this.quiet-10);
-    const samples = new Float32Array(count * frameSize);
-    for (let i=0; i<count; i++) samples.set(this.frames[i],i*frameSize);
+    const preview = this.preview;
+    const samples = preview ? null : this.samples();
+    this.preview = null;
+    this.previews = 0;
     this.frames = [];
     this.quiet = this.voiced = 0;
     this.speaking = false;
-    this.onSegment(samples);
+    this.onSegment(samples,preview);
   }
 }

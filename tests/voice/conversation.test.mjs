@@ -58,6 +58,135 @@ async function open(t, transcribe, send) {
   return {...m,call,sent};
 }
 
+test('a short pause starts transcription but only a full pause sends the result once',async t=>{
+  const clips=[];
+  const {feed,silence,sent}=await open(t,pcm=>{clips.push(pcm);return 'check calendar'});
+  feed(440);
+  feed(200,silence);
+  await tick();
+  assert.equal(clips.length,1);
+  assert.equal(clips[0].length,10240);
+  feed(380,silence);
+  await tick();
+  assert.deepEqual(sent,[]);
+  feed(20,silence);
+  await tick();
+  assert.deepEqual(sent,['check calendar']);
+  assert.equal(clips.length,1);
+});
+
+test('continuing the sentence cancels a preview and transcribes both sides of the pause',async t=>{
+  const late=Promise.withResolvers(), clips=[];
+  const {feed,sent,silence}=await open(t,(pcm,lang,signal)=>{
+    clips.push({pcm,signal});
+    return clips.length===1 ? late.promise : 'invite only Anna';
+  });
+  feed(440);
+  feed(400,silence);
+  feed(20);
+  assert.equal(clips.length,1);
+  assert.equal(clips[0].signal.aborted,true);
+  feed(340);
+  feed(600,silence);
+  await tick();
+  late.resolve('invite everyone');
+  await tick();
+  assert.equal(clips[1].pcm.length,22400);
+  assert.deepEqual(sent,['invite only Anna']);
+});
+
+test('a failed preview stays private if the speaker continues',async t=>{
+  let count=0;
+  const {feed,silence,call,sent}=await open(t,async()=>{
+    if (++count===1) throw Error('uncertain',{cause:'uncertain-language'});
+    return 'wersja ostateczna';
+  });
+  feed(400);
+  feed(320,silence);
+  await tick();
+  assert.equal(count,1);
+  assert.doesNotMatch(call.element.textContent,/didn’t catch/);
+  feed(320);
+  feed(600,silence);
+  await tick();
+  assert.deepEqual(sent,['wersja ostateczna']);
+  assert.doesNotMatch(call.element.textContent,/didn’t catch/);
+});
+
+test('many short pauses cannot upload an unbounded series of longer previews',async t=>{
+  const clips=[];
+  const {feed,sent,silence}=await open(t,pcm=>{
+    clips.push(pcm);
+    return pcm.length===137600 ? 'complete sentence' : 'fragment';
+  });
+  for (let i=0;i<10;i++) {
+    feed(500);
+    feed(300,silence);
+    await tick();
+  }
+  assert.deepEqual(sent,[]);
+  assert.ok(clips.length<=2);
+  feed(400);
+  feed(600,silence);
+  await tick();
+  assert.deepEqual(sent,['complete sentence']);
+});
+
+test('mute cancels a preview before the final pause',async t=>{
+  const late=Promise.withResolvers();
+  let pending;
+  const {feed,silence,call,sent}=await open(t,(_pcm,_lang,signal)=>{
+    pending=signal;
+    return late.promise;
+  });
+  feed(440);
+  feed(260,silence);
+  byTestId(call.element,'mute').click();
+  assert.equal(pending?.aborted,true);
+  late.resolve('old speech');
+  await tick();
+  assert.deepEqual(sent,[]);
+});
+
+test('switching languages during the pause reuses the audio, not the old text',async t=>{
+  const results=[],requests=[];
+  const {recognition,feed,silence}=mic(t,(pcm,language,signal)=>{
+    requests.push({pcm,language,signal});
+    return language==='pl'?'polski':'english';
+  });
+  const rec=new recognition();
+  t.after(()=>rec.abort());
+  rec.lang='pl';
+  rec.onresult=e=>results.push(e.results[0][0].transcript);
+  await rec.start();
+  feed(440);
+  feed(300,silence);
+  await tick();
+  rec.lang='en';
+  feed(300,silence);
+  await tick();
+  assert.deepEqual(requests.map(r=>r.language),['pl','en']);
+  assert.equal(requests[0].signal.aborted,true);
+  assert.deepEqual(requests[0].pcm,requests[1].pcm);
+  assert.deepEqual(results,['english']);
+});
+
+test('dictation waits for the full pause before sending audio to Whisper',async t=>{
+  let count=0;
+  const {recognition,feed,silence}=mic(t,()=>{count++;return 'draft'});
+  const updates=[];
+  const stop=dictate('en-US',text=>updates.push(text),assert.fail,undefined,false,{recognition});
+  t.after(stop);
+  await tick();
+  feed(440);
+  feed(400,silence);
+  await tick();
+  assert.equal(count,0);
+  feed(200,silence);
+  await tick();
+  assert.deepEqual(updates,['draft']);
+});
+
 test('one recording covers two phrases separated by a pause during recognition',async t=>{
   const first=Promise.withResolvers();
   const clips=[];

@@ -75,7 +75,7 @@ For local web transcription, install whisper.cpp (`brew install whisper-cpp` on 
 
 **+ → Microphone** and the call picker share one browser setting. Auto detects Polish or English for each phrase. Pick Polski or English for short or ambiguous phrases. Leave a short pause when switching languages. A single mixed-language sentence may be transcribed in one language. The browser sends up to 60 seconds of audio per segment to the Marvin server.
 
-Dictation keeps appending to the same draft across pauses. Tap the square to finish and review, or **Send** to include the last phrase and send once. Calls submit automatically. If Marvin isn't sure which language you spoke, you can repeat yourself without restarting the microphone.
+Dictation keeps appending to the same draft across pauses. Tap the square to finish and review, or **Send** to include the last phrase and send once. Calls submit automatically. In a live web call, local Whisper can start after 200 ms of quiet. Marvin still waits for 600 ms of quiet before accepting the phrase. If you continue speaking, Marvin discards the early result and keeps the recording. If Marvin isn't sure which language you spoke, you can repeat yourself without restarting the microphone.
 
 Without Whisper, Firefox saves [speech recognition models](https://support.mozilla.org/en-US/kb/speech-recognition-firefox) in your browser profile, outside the build. English and Polish use different models. Let each first download finish. Calls and dictation share setup; `make run` reuses installed models in the same profile. If you reload during a download, Marvin waits for it. Use **Retry setup** only if it stopped. These models listen to you; they do not choose the bot's speaking voice.
 
@@ -95,8 +95,15 @@ For a physical iPhone, open `ios/Marvin.xcodeproj`, choose your signing team and
 **Test voice** synthesizes “Dobry wieczór. Chciałbym zamówić pizzę.” at the current speed. Calls, reports and Read aloud use the same local Polish male voice, even when **Listening language** is English. Existing voice preferences are kept but inactive. If Jacek is unavailable, check the engine and try again.
 
 - **Local IVONA:** Marvin looks for `Marvin/ivona-jacek/speak` in the user configuration directory at startup. On this Mac the 2007 personal demo and adapter live in `~/Library/Application Support/Marvin/ivona-jacek/`, outside the build. Start Docker Desktop before testing. The adapter runs the engine offline in a read-only container. Its local `INSTALL.txt` describes the runtime. Neither the engine nor generated audio is distributed here.
+- **Warm IVONA:** With the existing Mac installation and its local FEX image, run the commands below to reuse the offline voice server for replies up to 512 UTF-8 bytes. The first request starts it. A speed change restarts it. It exits after 90 seconds idle. Longer replies, concurrent requests and worker failures use `speak`. Only the auto-discovered installation uses `speak-stream`.
 - **Custom installation:** `MARVIN_IVONA_JACEK` overrides discovery. Supply an absolute executable path, or an empty value to disable discovery. The adapter reads UTF-8 text from stdin, takes an output path and speed multiplier as arguments, and writes a non-silent 16-bit PCM WAV. The deadline is four seconds for short replies and up to 28 seconds for long ones.
 - **Other voices:** device speech, system engines and Amazon Polly are disabled, including when `MARVIN_POLLY=1`.
+
+```sh
+voice="$HOME/Library/Application Support/Marvin/ivona-jacek"
+docker --host "unix://$HOME/.docker/run/docker.sock" image inspect --format '{{.Id}}' marvin-ivona-fex:2612 > "$voice/stream-image"
+install -m 700 scripts/ivona-jacek-stream "$voice/speak-stream"
+```
 
 ## Connections
 

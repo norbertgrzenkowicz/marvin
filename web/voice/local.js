@@ -13,6 +13,14 @@ function pcm16(samples, rate) {
 }
 
 export function localRecognition(transcribe, language = () => undefined) {
+  async function recognize(pcm,lang,signal) {
+    try {
+      return {text:await transcribe(pcm,lang,signal)};
+    } catch (error) {
+      return {warning:error?.cause === 'uncertain-language' ? error.cause : 'transcription'};
+    }
+  }
+
   return class {
     duplex = true;
     controller = new AbortController();
@@ -37,17 +45,14 @@ export function localRecognition(transcribe, language = () => undefined) {
       this.decoding = true;
       const {signal} = this.controller;
       while (this.queue.length && !signal.aborted) {
-        const {pcm,lang} = this.queue.shift();
+        const {pcm,lang,result} = this.queue.shift();
         this.onstatus?.('Transcribing…');
-        let text;
-        try {
-          text = await transcribe(pcm,lang,signal);
-        } catch (error) {
-          if (signal.aborted) return;
-          this.failed = true;
-          this.onwarning?.(error.cause === 'uncertain-language' ? error.cause : 'transcription');
-        }
+        const {text,warning} = await (result ?? recognize(pcm,lang,signal));
         if (signal.aborted) return;
+        if (warning) {
+          this.failed = true;
+          this.onwarning?.(warning);
+        }
         if (text?.trim()) this.parts.push(text.trim());
         if (this.dictating) this.deliver();
       }
@@ -84,10 +89,23 @@ export function localRecognition(transcribe, language = () => undefined) {
         this.segments = new Segments(()=>{
           this.echo = null;
           this.onspeechstart?.();
-        }, samples=>{
+        }, (samples,preview)=>{
           if (this.queue.length >= 8) return this.fail('transcription');
-          this.queue.push({pcm:pcm16(samples,rate),lang:language() ?? this.lang});
+          const lang = language() ?? this.lang;
+          if (preview && preview.lang === lang) {
+            this.queue.push(preview);
+          } else {
+            preview?.cancel();
+            this.queue.push({pcm:preview?.pcm ?? pcm16(samples,rate),lang});
+          }
           this.decode();
+        }, this.dictating || !AbortSignal.any ? null : samples=>{
+          if (this.decoding) return;
+          const controller = new AbortController();
+          const signal = AbortSignal.any([controller.signal,this.controller.signal]);
+          const lang = language() ?? this.lang;
+          const pcm = pcm16(samples,rate);
+          return {pcm,lang,result:recognize(pcm,lang,signal),cancel:()=>controller.abort()};
         });
         node.port.onmessage = ({data}) => {
           this.segments.push(data,this.echo);
