@@ -132,6 +132,38 @@ test('many short pauses cannot upload an unbounded series of longer previews',as
   assert.deepEqual(sent,['complete sentence']);
 });
 
+test('a full audio buffer cannot commit a command mid-pause or lose its correction',async t=>{
+  const clips=[];
+  const {feed,sent,silence}=await open(t,pcm=>{
+    clips.push(pcm.length);
+    return clips.length===1 ? 'send it' : 'only to Marta';
+  });
+  feed(59500);
+  feed(500,silence);
+  await tick();
+  assert.deepEqual(sent,[]);
+  feed(20,silence);
+  feed(400);
+  feed(600,silence);
+  await tick();
+  assert.deepEqual(sent,['send it only to Marta']);
+  assert.equal(clips.length,2);
+  assert.ok(clips.every(n=>n<=60*16000));
+});
+
+test('a pause spanning the audio limit ends the turn without another transcription',async t=>{
+  const clips=[];
+  const {feed,sent,silence}=await open(t,pcm=>{clips.push(pcm);return 'finished'});
+  feed(59500);
+  feed(580,silence);
+  await tick();
+  assert.deepEqual(sent,[]);
+  feed(20,silence);
+  await tick();
+  assert.deepEqual(sent,['finished']);
+  assert.equal(clips.length,1);
+});
+
 test('mute cancels a preview before the final pause',async t=>{
   const late=Promise.withResolvers();
   let pending;

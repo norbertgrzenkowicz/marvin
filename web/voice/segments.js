@@ -33,6 +33,7 @@ export class Segments {
   voiced = 0;
   quiet = 0;
   speaking = false;
+  continuing = false;
   previews = 0;
   floor = .001;
 
@@ -43,7 +44,7 @@ export class Segments {
   }
 
   get active() {
-    return this.speaking || this.voiced > 0;
+    return this.speaking || this.continuing || this.voiced > 0;
   }
 
   push(frame, echo) {
@@ -64,12 +65,14 @@ export class Segments {
       if (this.quiet >= 3) this.voiced = 0;
     }
     if (!this.speaking) {
+      if (this.quiet >= quietFrames) this.continuing = false;
       if (this.frames.length > historyFrames) this.frames.shift();
       if (this.voiced < 5) return;
       this.speaking = true;
       this.onStart();
     }
-    if (this.quiet >= quietFrames || this.frames.length >= 3000) this.flush();
+    if (this.quiet >= quietFrames) this.flush();
+    else if (this.frames.length >= 3000) this.flush(true);
     else if (this.quiet === tailFrames && this.onPause && this.previews < maxPreviews) {
       this.previews++;
       this.preview = this.onPause(this.samples());
@@ -84,14 +87,16 @@ export class Segments {
     return samples;
   }
 
-  flush() {
+  flush(continuing = false) {
     if (!this.speaking && this.voiced < 3) return;
     const preview = this.preview;
     const samples = preview ? null : this.samples();
     this.preview = null;
     this.previews = 0;
     this.frames = [];
-    this.quiet = this.voiced = 0;
+    this.continuing = continuing;
+    if (!continuing) this.quiet = 0;
+    this.voiced = 0;
     this.speaking = false;
     this.onSegment(samples,preview);
   }

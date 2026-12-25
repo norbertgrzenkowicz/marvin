@@ -31,7 +31,7 @@ export function localRecognition(transcribe, language = () => undefined) {
     parts = [];
 
     get busy() {
-      return this.decoding || this.segments?.speaking;
+      return this.decoding || this.segments?.speaking || this.segments?.continuing;
     }
 
     monitorPlayback(buffer, context, start) {

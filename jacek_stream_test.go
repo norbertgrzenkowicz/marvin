@@ -85,6 +85,17 @@ func TestJacekStreamHonorsExplicitAdapter(t *testing.T) {
 	}
 }
 
+func TestJacekStreamStallPreservesFallbackBudget(t *testing.T) {
+	f, dir := streamingJacek(t, `sleep 10`)
+	path := filepath.Join(dir, "speak")
+	adapter := jacekReadFile(t, path)
+	jacekWriteScript(t, path, "sleep 2.5\n"+adapter)
+	w := jacekSpeech(t, f, "hello", 8*time.Second, defaultSpeechTool)
+	if w.Code != 200 || !bytes.Equal(w.Body.Bytes(), speechFixtureWav(speechFixtureSamples())) {
+		t.Fatalf("healthy fallback lost its time budget, status %d", w.Code)
+	}
+}
+
 func TestJacekStreamRejectsStaleAudio(t *testing.T) {
 	f, _ := streamingJacek(t, `printf '2\n\001\002%s 2\n\003\004' "$id"`)
 	first := jacekSpeech(t, f, "hello", time.Second, defaultSpeechTool)

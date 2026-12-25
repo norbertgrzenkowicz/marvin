@@ -213,19 +213,17 @@ func (a *app) renderSpeech(w http.ResponseWriter, r *http.Request, b bot, text s
 		case a.cfg.IVONAJacek != "":
 			engine = jacekVoiceID
 			tool, toolErr := localJacekTool(a.cfg.IVONAJacek)
+			var ok bool
 			if toolErr != nil {
 				err = toolErr
-			} else {
+			} else if audio, ok = a.streamSpeech(ctx, b, text); !ok {
+				if err = ctx.Err(); err != nil {
+					speechSynthError(w, r, err)
+					return
+				}
 				budget := max(localJacekTimeout, time.Duration(utf8.RuneCountInString(text))*7*time.Millisecond)
 				attemptCtx, cancel := context.WithTimeout(ctx, budget)
-				var ok bool
-				audio, ok = a.streamSpeech(attemptCtx, b, text)
-				if !ok && attemptCtx.Err() == nil {
-					audio, err = synthesizeSpeech(attemptCtx, tool, b, text)
-				}
-				if attemptCtx.Err() != nil {
-					err = attemptCtx.Err()
-				}
+				audio, err = synthesizeSpeech(attemptCtx, tool, b, text)
 				cancel()
 			}
 		case a.cfg.AllowOtherVoices && a.cfg.Polly && voice == jacekVoiceID:
