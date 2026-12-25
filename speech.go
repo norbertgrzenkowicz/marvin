@@ -218,7 +218,14 @@ func (a *app) renderSpeech(w http.ResponseWriter, r *http.Request, b bot, text s
 			} else {
 				budget := max(localJacekTimeout, time.Duration(utf8.RuneCountInString(text))*7*time.Millisecond)
 				attemptCtx, cancel := context.WithTimeout(ctx, budget)
-				audio, err = synthesizeSpeech(attemptCtx, tool, b, text)
+				var ok bool
+				audio, ok = a.streamSpeech(attemptCtx, b, text)
+				if !ok && attemptCtx.Err() == nil {
+					audio, err = synthesizeSpeech(attemptCtx, tool, b, text)
+				}
+				if attemptCtx.Err() != nil {
+					err = attemptCtx.Err()
+				}
 				cancel()
 			}
 		case a.cfg.AllowOtherVoices && a.cfg.Polly && voice == jacekVoiceID:

@@ -164,6 +164,7 @@ type app struct {
 	changed   chan struct{}
 	active    map[string]context.CancelFunc
 	screen    chan struct{}
+	voice     voiceStream
 }
 
 func uniqueID() string {
@@ -357,7 +358,7 @@ func backfillDelegates(tx *sql.Tx) error {
 }
 
 func (a *app) Close() {
-	a.once.Do(func() { a.db.Close(); a.lock.Close() })
+	a.once.Do(func() { a.voice.close(); a.db.Close(); a.lock.Close() })
 }
 
 func (a *app) providerKnown(id string) bool {

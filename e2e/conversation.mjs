@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {execFileSync,spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {homedir,tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium,firefox} from 'playwright-core';
 
@@ -35,6 +35,9 @@ try {
   const preview=await post('speech/preview',{language:'pl-PL',voice:'ivona:jacek',speed:1});
   assert.equal(preview.headers.get('x-marvin-voice'),'ivona:jacek');
   const pl=Buffer.from(await preview.arrayBuffer()).toString('base64');
+  const prompt=join(dir,'recall.wav');
+  execFileSync(join(homedir(),'Library/Application Support/Marvin/ivona-jacek/speak'),[prompt,'1'],{input:'Co pamiętasz?',timeout:6000});
+  const recall=(await readFile(prompt)).toString('base64');
   const en=execFileSync('ffmpeg',['-v','error','-i',english,'-t','3.2','-f','wav','-']).toString('base64');
   browser=await ({chromium,firefox})[engine].launch(engine==='firefox'?{firefoxUserPrefs:{'media.autoplay.default':0}}:{});
   const page=await browser.newPage({viewport:{width:1280,height:800}});
@@ -42,13 +45,14 @@ try {
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
   page.setDefaultTimeout(20000);
   await page.addInitScript(()=>{
-    const tracks=[],starts=[],stops=[];
+    const tracks=[],starts=[],stops=[],peaks=[];
     let mic;
     const begin=AudioBufferSourceNode.prototype.start;
     const stop=AudioBufferSourceNode.prototype.stop;
     AudioBufferSourceNode.prototype.start=function(...args){
       if(this.context!==mic){
         starts.push(performance.now());
+        peaks.push(this.buffer.getChannelData(0).reduce((max,x)=>Math.max(max,Math.abs(x)),0));
         const echo=mic.createBufferSource();
         echo.buffer=this.buffer;
         const gain=mic.createGain();
@@ -78,9 +82,9 @@ try {
       source.connect(window.input);
       const start=performance.now();
       source.start();
-      return new Promise(resolve=>{source.onended=()=>resolve(start)});
+      return new Promise(resolve=>{source.onended=()=>resolve({start,end:performance.now()})});
     };
-    window.logAudio=()=>({tracks:tracks.map(t=>t.readyState),starts,stops,inputState:mic.state});
+    window.logAudio=()=>({tracks:tracks.map(t=>t.readyState),starts,stops,peaks,inputState:mic.state});
   });
   const transcriptions=[];
   const now=()=>page.evaluate(()=>performance.now());
@@ -147,18 +151,34 @@ try {
   assert.deepEqual(await page.evaluate(()=>logAudio().stops),[],'Marvin should ignore his own speaker output');
   await snapshot('speaking');
   const submitted=page.waitForResponse('**/api/message');
-  const onset=await play(pl);
+  const {start:onset,end}=await play(pl);
   const {starts,stops}=await page.evaluate(()=>logAudio());
   assert.ok(starts.length && stops.length);
   const interruptMs=Math.round(stops[0]-onset);
   assert.ok(interruptMs>0 && interruptMs<550,`stopped in ${interruptMs} ms`);
   assert.ok((await submitted).ok());
+  await page.waitForFunction(()=>logAudio().starts.length>=2);
+  const reply=await page.evaluate(()=>logAudio());
+  assert.ok(reply.peaks[1]>.01,'the spoken reply must be audible');
+  const msToReply=Math.round(reply.starts[1]-end);
+  assert.ok(msToReply>0,'reply started before the end of recorded input');
   await by('hang-up').click();
-  const jobs=(await state()).jobs;
-  assert.equal(jobs.length,4);
-  const interruption=jobs.find(j=>j.channel==='voice' && j.text!=='/recall');
+  const interruption=(await state()).jobs.find(j=>j.channel==='voice' && j.text!=='/recall');
   assert.match(interruption.text,/^Dobry.*pizz/i);
   assert.deepEqual(transcriptions.map(t=>t.language),['pl','en','pl']);
+  await by('voice').click();
+  await page.locator('.vc-meter').waitFor();
+  const ask=await play(recall);
+  await page.waitForFunction(()=>logAudio().starts.length>=3);
+  const spoken=await page.evaluate(()=>logAudio());
+  const recallMs=Math.round(spoken.starts[2]-ask.end);
+  assert.ok(recallMs>0 && spoken.peaks[2]>.01);
+  await by('hang-up').click();
+  const {jobs,messages}=await state();
+  assert.equal(jobs.length,5);
+  const command=jobs.find(j=>/^co pamiętasz[.?!]*$/i.test(j.text));
+  assert.equal(command?.status,'done',JSON.stringify(transcriptions));
+  assert.match(messages.find(m=>m.jobId===command.id && m.role==='assistant').text,/dzisiejszego spotkania/);
   await by('composer').fill('Keep in Marvin');
   await page.click('#mic');
   await page.locator('#dictation-meter').waitFor();
@@ -181,8 +201,8 @@ try {
   const audio=await page.evaluate(()=>logAudio());
   assert.ok(audio.tracks.every(t=>t==='ended'));
   assert.deepEqual(errors,[]);
-  const evidence={engine,msToDraft,interruptMs,audio,transcriptions,jobs:jobs.map(j=>[j.channel,j.text])};
-  console.log({proof,msToDraft,interruptMs,audio});
+  const evidence={engine,msToDraft,msToReply,recallMs,interruptMs,audio,transcriptions,jobs:jobs.map(j=>[j.channel,j.text])};
+  console.log({proof,msToDraft,msToReply,recallMs,interruptMs,audio});
   await writeFile(join(proof,'result.json'),JSON.stringify(evidence,null,2));
 }finally{
   await browser?.close();

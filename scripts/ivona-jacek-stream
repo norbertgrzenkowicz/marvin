@@ -1,0 +1,38 @@
+#!/bin/sh
+set -eu
+export LC_ALL=C
+base=$(cd "$(dirname "$0")" && pwd -P)
+image=$(cat "$base/stream-image")
+case "$image" in sha256:*) ;; *) exit 1 ;; esac
+duration=$(/usr/bin/awk -v speed="$1" 'BEGIN {
+  if (speed < 0.6 || speed > 1.6) exit 1
+  print int(57 / speed - 12 + 0.5)
+}')
+exec /usr/local/bin/docker --host "unix://$HOME/.docker/run/docker.sock" run \
+  --rm --pull=never --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --user 65534:65534 --pids-limit 32 --memory 512m --cpus 2 --log-driver none \
+  --mount "type=bind,source=$base/engine,target=/opt/jacek,readonly" \
+  --tmpfs /tmp:size=40m,noexec,nosuid,nodev -i "$image" bash -euo pipefail -c '
+    FEX /opt/jacek/ivonacl -l ./libvoice_pl_jl16demo.so --encoding cp1250 --dur "$1" --otype raw -d </dev/null >&2 &
+    server=$!
+    while read -r -t 90 id size; do
+      [[ $id =~ ^[0-9a-f]{32}$ ]]
+      [[ $size =~ ^[0-9]{1,3}$ && $size -le 512 ]]
+      head -c "$size" > /tmp/input
+      [[ $(wc -c </tmp/input) == "$size" ]]
+      iconv -f UTF-8 -t CP1250//TRANSLIT </tmp/input >/tmp/text
+      echo >>/tmp/text
+      deadline=$((SECONDS+3))
+      until { exec 3<>/dev/tcp/127.0.0.1/9123; } 2>/dev/null; do
+        (( SECONDS < deadline ))
+        kill -0 "$server"
+        sleep .01
+      done
+      cat /tmp/text >&3
+      timeout 3 cat <&3 >/tmp/audio
+      exec 3>&-
+      echo "$id $(wc -c </tmp/audio)"
+      cat /tmp/audio
+      rm /tmp/input /tmp/text /tmp/audio
+    done
+  ' jacek "$duration"
