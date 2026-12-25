@@ -939,6 +939,11 @@ struct IncomingReport: View {
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.accessibilityReduceMotion) private var reduced
 
+    private func estimate(_ report: Message, speed: Double) -> String {
+        let seconds = max(1, (Double(report.transcript.unicodeScalars.count) / (15 * max(0.6, speed))).rounded())
+        return seconds < 60 ? "≈\(Int(seconds)) sec" : "≈\(Int((seconds / 60).rounded())) min"
+    }
+
     var body: some View {
         if let report = store.reports.current,
            let bot = store.state.bots.first(where: { $0.id == report.botId }) {
@@ -950,7 +955,10 @@ struct IncomingReport: View {
                     Robot(bot: bot, size: 36)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(bot.name).font(.subheadline.weight(.medium)).lineLimit(1)
-                        Text("Incoming report").font(.footnote).foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            Text("Incoming report")
+                            Text(estimate(report, speed: bot.speed)).accessibilityIdentifier("report-estimate")
+                        }.font(.footnote).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                     Label("Mic off", systemImage: "mic.slash").font(.footnote).foregroundStyle(.secondary)

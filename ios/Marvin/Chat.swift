@@ -449,9 +449,8 @@ struct Chat<BotActions: View>: View {
                 .focused($focused).lineLimit(1...(typeSize.isAccessibilitySize ? 2 : 6))
                 .autocorrectionDisabled().textInputAutocapitalization(.never)
                 .padding(.vertical, 11).padding(.leading, 12).frame(minHeight: 44).accessibilityIdentifier("composer")
-            dictate.padding(.trailing, 8)
             if empty {
-                Color.clear.frame(width: 44, height: 44).contentShape(Rectangle()).onTapGesture { focused = true }
+                Color.clear.frame(width: 52, height: 44).contentShape(Rectangle()).onTapGesture { focused = true }
                     .accessibilityHidden(true)
             } else {
                 Button(action: submit) {
@@ -467,7 +466,9 @@ struct Chat<BotActions: View>: View {
                 .opacity(workflowChanged ? 0.35 : store.offline == nil ? 1 : 0.72)
                 .accessibilityLabel(needsReview ? "Review message" : draft.flow != nil ? "Review run" : "Send").accessibilityIdentifier("send")
                 .accessibilityHint(needsReview ? "Opens the pending request for confirmation" : "")
+                .padding(.trailing, 8)
             }
+            dictate
         }
         .padding(.horizontal, 4).padding(.vertical, 2)
         .background(Color.surface, in: RoundedRectangle(cornerRadius: 26))
@@ -553,7 +554,8 @@ private struct RequestReview: View {
                 Label(item.rejection == nil ? "Message not confirmed" : "Voice message not sent", systemImage: "exclamationmark.triangle")
                     .font(.headline).foregroundStyle(Color(shell: "#ffdb87")).accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("\(bot.name) · \(item.channel.capitalized)").font(.subheadline).foregroundStyle(.secondary)
+                    let source = item.workflowReview != nil && item.channel == "chat" ? "Workflow" : item.channel.capitalized
+                    Text("\(bot.name) · \(source)").font(.subheadline).foregroundStyle(.secondary)
                     if let workflow = item.workflowReview {
                         Label(workflow.name, systemImage: "arrow.triangle.branch").font(.body.weight(.medium))
                         WorkflowSteps(steps: workflow.steps)
@@ -609,16 +611,17 @@ private struct RequestReview: View {
 
 private extension Flow {
     func inputs(for node: Node) -> String {
-        node.after.map { id in
+        let steps = node.after.map { id in
             guard let index = nodes.firstIndex(where: { $0.id == id }) else { return "Missing step" }
             return "Step \(index + 1)"
         }.joined(separator: ", ")
+        return "Inputs in order: " + steps
     }
 
     func stepDescriptions(in state: Snapshot) -> [String] {
         nodes.map { node in
             let task = node.text.hasPrefix("/input ") ? node.text.dropFirst(7).replacingOccurrences(of: "_", with: " ") : node.text
-            return state.recipientName(node.botId) + ": " + task + (node.after.isEmpty ? "" : "\nUses: " + inputs(for: node))
+            return state.recipientName(node.botId) + ": " + task + (node.after.isEmpty ? "" : "\n" + inputs(for: node))
         }
     }
 }
@@ -843,7 +846,7 @@ private struct WorkflowEditor: View {
                     } header: {
                         Text("Step \(index + 1)")
                     } footer: {
-                        if !node.after.isEmpty { Text("Uses: \(flow.inputs(for: node))") }
+                        if !node.after.isEmpty { Text(flow.inputs(for: node)) }
                     }
                 }
                 Section {

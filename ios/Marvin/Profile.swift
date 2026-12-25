@@ -425,7 +425,7 @@ struct Profile: View {
                         }
                     }
                     if store.state.bots.contains(where: { $0.id != bot.id && colors.contains($0.color.lowercased()) }) {
-                        Label("In use · Shared colors use initials in Inbox", systemImage: "person.fill")
+                        Label("Same color? Additional bots use initials in Inbox.", systemImage: "person.fill")
                             .font(.footnote).foregroundStyle(.white.opacity(0.8))
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 8)
                     }
